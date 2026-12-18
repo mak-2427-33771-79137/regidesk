@@ -174,3 +174,6 @@
 .bk-fee-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .bk-fee-grid .field { font-size: 13px; }
 .bk-fees .primary.sm { align-self: flex-start; }
+.bk-chip.bk-pay-check { background: #E4ECFB; color: #1D3F8A; }
+.bk-shot { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #C9D6F2; border-radius: 12px; background: #F5F8FE; color: inherit; text-decoration: none; font-size: 14px; }
+.bk-shot small { color: var(--muted); }

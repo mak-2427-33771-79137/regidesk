@@ -814,7 +814,7 @@ function BandRow({ x, onOpen, showDay }) {
     <li><button onClick={() => onOpen(x)}>
       <span className="bk-band-row"><span className={`bk-band-dot ${x.band}`} aria-hidden="true" />
         <span><b>{x.occasion}</b> · {x.bandName}<small>{showDay ? `${bandDay(x.day)} · ` : ''}{x.play}{x.venue ? ` · ${x.venue}` : ''}{x.missing.length ? ` · missing ${x.missing.join(', ')}` : ''}</small></span></span>
-      {x.money && x.status === 'confirmed' ? <span className={`bk-chip bk-pay-${x.money.state}`}>{moneyChip(x.money)}</span> : <span className={`bk-chip ${x.status}`}>{BAND_STATUS[x.status] || x.status}</span>}
+      {x.money && x.status === 'confirmed' ? <span className={`bk-chip bk-pay-${x.money.check ? 'check' : x.money.state}`}>{moneyChip(x.money)}</span> : <span className={`bk-chip ${x.status}`}>{BAND_STATUS[x.status] || x.status}</span>}
     </button></li>
   );
 }
@@ -946,6 +946,7 @@ function UnitSettings({ d, say, reload }) {
         ))}
       </div>
       {d.bandFees && <BandFees f0={d.bandFees} say={say} reload={reload} />}
+      {d.bandAccount && <BandAccount a0={d.bandAccount} say={say} reload={reload} />}
     </section>
   );
 }
@@ -996,7 +997,8 @@ function HoursDialog({ x, say, close, done }) {
 
 // ---------------------------------------------------------------- band fees and payments
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
-const moneyChip = (m) => ({ nocharge: 'No charge', unknown: 'Fee not set', paid: 'Paid', over: `${inr(m.over)} to return`, advance: `Advance ${inr(m.advance)} due`, balance: `Balance ${inr(m.balance)}` }[m.state]);
+const moneyChip = (m) => (m.check ? 'Screenshot to check' : { nocharge: 'No charge', unknown: 'Fee not set', paid: 'Paid', over: `${inr(m.over)} to return`, advance: `Advance ${inr(m.advance)} due`, balance: `Balance ${inr(m.balance)}` }[m.state]);
+const whenAt = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 const PAY_KINDS = [['advance', 'Advance'], ['balance', 'Balance'], ['full', 'Full amount'], ['refund', 'Refund']];
 const PAY_MODES = [['upi', 'UPI'], ['bank', 'Bank transfer'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['dd', 'DD']];
 const PAY_STATUS = { received: '', pending: 'To clear', bounced: 'Bounced', removed: 'Removed' };
@@ -1018,10 +1020,14 @@ function BandMoney({ x, say, changed }) {
     setBusy(true);
     try { await after(await call('band.nocharge', { id: x.id, on, note: text }), on ? 'Marked No charge.' : 'Charged again.'); } catch (e) { say(e.message, true); } finally { setBusy(false); }
   };
+  const askWa = async () => {
+    setBusy(true);
+    try { await call('band.ask', { id: x.id, what: m.state }); say(`The ${m.state} was asked on WhatsApp, with the payment link.`); await load(); changed?.(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
   const m = p?.money || x.money;
   return (
     <div className="bk-money">
-      <div className="bk-money-head"><h4>Payment</h4><span className={`bk-chip bk-pay-${m.state}`}>{moneyChip(m)}</span></div>
+      <div className="bk-money-head"><h4>Payment</h4><span className={`bk-chip bk-pay-${m.check ? 'check' : m.state}`}>{moneyChip(m)}</span></div>
       {m.state === 'unknown' ? <p className="muted bk-small">Set Serving or Retired on the booking (Change) to work out the fee.</p> : !m.nocharge && (
         <dl className="bk-dl bk-money-dl">
           <dt>Fee</dt><dd>{m.perDay.length > 1 ? `${m.perDay.length} days · ` : ''}{m.perDay.map((d) => `${d.hours} h${d.entered ? '' : '*'}`).join(', ')} · <b>{inr(m.total)}</b>{!m.complete && <small className="muted"> *hours not entered yet: {m.included} h counted</small>}</dd>
@@ -1032,6 +1038,12 @@ function BandMoney({ x, say, changed }) {
         </dl>
       )}
       {m.nocharge && <p className="muted bk-small">No charge: {x.nocharge}</p>}
+      {['advance', 'balance'].map((w) => m.shots?.[w] && (
+        <a key={w} className="bk-shot" href={`/api/booking/shot?id=${x.id}${w === 'balance' ? '&bal=1' : ''}`} target="_blank" rel="noreferrer">
+          <b>{w === 'advance' ? 'Advance' : 'Balance'} screenshot</b><small>Uploaded {whenAt(m.shots[w].at)}{m.shots[w].ref ? ` · UTR ${m.shots[w].ref}` : ''} · Open</small>
+        </a>
+      ))}
+      {['advance', 'balance'].map((w) => m.asked?.[w] && <p key={w} className="muted bk-small">{w === 'advance' ? 'Advance' : 'Balance'} asked on WhatsApp {whenAt(m.asked[w])}</p>)}
       {p?.marks.length > 0 && (
         <ul className="bk-marks">
           {p.marks.map((k) => (
@@ -1051,6 +1063,7 @@ function BandMoney({ x, say, changed }) {
       )}
       <div className="bk-row-btns">
         {p?.can.mark && <button className="primary sm" onClick={() => setForm(true)}>Mark a payment</button>}
+        {p?.can.mark && m.mobile && (m.state === 'advance' || m.state === 'balance') && <button className="ghost sm" disabled={busy} onClick={askWa}>{m.asked?.[m.state] ? 'Ask again' : 'Ask'} for the {m.state} on WhatsApp</button>}
         {p?.can.nocharge && !ask && (m.nocharge ? <button className="ghost sm" disabled={busy} onClick={() => noCharge(false)}>Charge again</button> : <button className="ghost sm" onClick={() => { setAsk({ kind: 'nocharge' }); setText(''); }}>No charge</button>)}
       </div>
       {ask?.kind === 'nocharge' && (
@@ -1123,6 +1136,27 @@ function BandFees({ f0, say, reload }) {
         <label className="field">Hours included<input inputMode="numeric" value={f.hours} onChange={(e) => setF((y) => ({ ...y, hours: e.target.value }))} /></label>
       </div>
       <button className="primary sm" disabled={busy}>{busy ? 'Saving…' : 'Save band fees'}</button>
+    </form>
+  );
+}
+
+const ACC_FIELDS = [['accName', 'Account name'], ['accNo', 'Account number'], ['ifsc', 'IFSC'], ['bank', 'Bank and branch'], ['upi', 'UPI ID']];
+function BandAccount({ a0, say, reload }) {
+  const [a, setA] = useState(a0);
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try { await call('band.account', a); say('Account details saved.'); await reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <form className="bk-wa bk-mods bk-fees" onSubmit={save}>
+      <h3>Where band payments go</h3>
+      <p className="muted">Shown on the payment page the person booking opens from WhatsApp.</p>
+      <div className="bk-fee-grid">
+        {ACC_FIELDS.map(([key, l]) => <label key={key} className="field">{l}<input value={a[key]} onChange={(e) => setA((y) => ({ ...y, [key]: e.target.value }))} /></label>)}
+      </div>
+      <button className="primary sm" disabled={busy}>{busy ? 'Saving…' : 'Save account details'}</button>
     </form>
   );
 }
