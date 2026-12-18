@@ -2,11 +2,13 @@
 //   code, verify, logout: sign-in with a WhatsApp code
 //   units { status, before }, contacts { id }, move { id, move, reason }: the units
 //   modules { id }, module.allow { id, key, allowed }: what each unit may use
+//   domains { id }, domains.waiting, domain.remove { unitId, id }: units' own addresses
 //   settings, settings.save { domain, approval }, admin.add { name, mobile }, admin.remove { id }
 import { headers } from 'next/headers';
 import { sameOrigin, answer } from '../../../lib/api.js';
 import { UserError } from '../../../lib/util.js';
 import { adminCode, adminVerify, adminSignOut, listUnits, unitContacts, moveUnit, adminSettings, saveSettings, addAdmin, removeAdmin, modulesOf, allowModule } from '../../../lib/admin.js';
+import { adminDomains, domainsToConnect, adminRemoveDomain } from '../../../lib/domains.js';
 import { onPlatform, currentAdmin, setAdminCookie, readAdminCookie, clearAdminCookie } from '../../../lib/adminVisit.js';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +19,9 @@ const SIGNED_IN = {
   move: (a, b) => moveUnit(a, b.id, b.move, b.reason),
   modules: (a, b) => modulesOf(b.id),
   'module.allow': (a, b) => allowModule(b.id, b.key, b.allowed),
+  domains: (a, b) => adminDomains(b.id),
+  'domains.waiting': () => domainsToConnect(),
+  'domain.remove': (a, b) => adminRemoveDomain(b.unitId, b.id),
   settings: () => adminSettings(),
   'settings.save': (a, b) => saveSettings(a, b),
   'admin.add': (a, b) => addAdmin(b),

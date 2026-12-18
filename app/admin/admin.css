@@ -51,3 +51,9 @@
 }
 @media (prefers-reduced-motion: reduce) { .ad-units li, .ad-card { animation: none; transition: none; } }
 
+.ad-wait { margin-bottom: 16px; padding: 16px 18px; border-radius: 16px; background: #EEF3FD; border: 1px solid #C9D6F2; }
+.ad-wait ul { margin: 8px 0 0; padding-left: 18px; }
+.ad-wait li { margin: 4px 0; }
+.ad-wait small { color: var(--muted); }
+.ad-dom { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid #ECEDE6; }
+.ad-dom small { display: block; color: var(--muted); }

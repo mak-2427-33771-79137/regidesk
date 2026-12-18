@@ -6,6 +6,7 @@ import { UserError } from '../../../lib/util.js';
 import { bandData, requestBand, decideBand, cancelBand, updateBand, enterHours } from '../../../lib/bands.js';
 import { setUnitModule, needModule } from '../../../lib/modules.js';
 import { askPay, saveBandAccount } from '../../../lib/bandlink.js';
+import { unitDomains, addDomain, checkDomain, makePrimary, removeDomain } from '../../../lib/domains.js';
 import { bandPays, markPay, settlePay, setNoCharge, saveBandFees } from '../../../lib/bandpay.js';
 import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
@@ -47,6 +48,11 @@ const ACTIONS = {
   'band.fees': saveBandFees,
   'band.ask': askPay,
   'band.account': saveBandAccount,
+  domains: unitDomains,
+  'domain.add': addDomain,
+  'domain.check': checkDomain,
+  'domain.primary': makePrimary,
+  'domain.remove': removeDomain,
 };
 
 // guest-room actions: refused while the Guest rooms module is off for the unit

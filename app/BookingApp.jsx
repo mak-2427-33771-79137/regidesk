@@ -947,6 +947,7 @@ function UnitSettings({ d, say, reload }) {
       </div>
       {d.bandFees && <BandFees f0={d.bandFees} say={say} reload={reload} />}
       {d.bandAccount && <BandAccount a0={d.bandAccount} say={say} reload={reload} />}
+      {d.can.domains && <OwnAddress say={say} />}
     </section>
   );
 }
@@ -1158,5 +1159,55 @@ function BandAccount({ a0, say, reload }) {
       </div>
       <button className="primary sm" disabled={busy}>{busy ? 'Saving…' : 'Save account details'}</button>
     </form>
+  );
+}
+
+// ---------------------------------------------------------------- own web address (Super Admin)
+const DOMAIN_STATE = { dns: ['Add the DNS records', 'requested'], verified: ['Verified · being connected', 'bk-pay-check'], main: ['Main address', 'confirmed'] };
+function OwnAddress({ say }) {
+  const [d, setD] = useState(null);
+  const [host, setHost] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [rm, setRm] = useState(null);
+  const load = useCallback(async () => { try { setD(await call('domains')); } catch (e) { say(e.message, true); } }, [say]);
+  useEffect(() => { load(); }, [load]);
+  const run = async (action, data, ok) => {
+    setBusy(true);
+    try { setD(await call(action, data)); if (ok) say(ok); setRm(null); return true; } catch (e) { say(e.message, true); return false; } finally { setBusy(false); }
+  };
+  const copy = (t) => { navigator.clipboard?.writeText(t).then(() => say('Copied.'), () => {}); };
+  if (!d) return null;
+  return (
+    <div className="bk-wa bk-mods bk-own">
+      <h3>Own web address</h3>
+      <p className="muted">Your unit opens at <b>{d.sub}</b>. You can add your own address too, like booking.yourunit.in. Use a sub-address of your domain: most registrars do not allow a CNAME on the bare domain.</p>
+      {d.domains.map((x) => (
+        <div key={x.id} className="bk-dom">
+          <div className="bk-dom-head"><b>{x.host}</b><span className={`bk-chip ${DOMAIN_STATE[x.state][1]}`}>{DOMAIN_STATE[x.state][0]}</span></div>
+          {x.state === 'dns' && (
+            <>
+              <p className="muted bk-small">Add these two records where your domain is registered, then tap Check now. Tap a value to copy it.</p>
+              <table className="bk-dns"><thead><tr><th>Type</th><th>Name</th><th>Value</th></tr></thead><tbody>
+                {x.records.map((r) => <tr key={r.type}><td>{r.type}</td><td><code>{r.name}</code></td><td><button type="button" className="bk-copy" onClick={() => copy(r.value)} title="Copy"><code>{r.value}</code></button></td></tr>)}
+              </tbody></table>
+            </>
+          )}
+          {x.state === 'verified' && <p className="muted bk-small">The platform team connects it on the hosting and turns on https. Then make it the main address: links in WhatsApp will use it.</p>}
+          {x.state === 'main' && <p className="muted bk-small">Links in WhatsApp use this address. {d.sub} still works.</p>}
+          <div className="bk-row-btns">
+            {x.state === 'dns' && <button className="primary sm" disabled={busy} onClick={() => run('domain.check', { id: x.id }, 'Verified. The platform team will connect it.')}>Check now</button>}
+            {x.state === 'verified' && <button className="primary sm" disabled={busy} onClick={() => run('domain.primary', { id: x.id }, `${x.host} is now the main address.`)}>Make it the main address</button>}
+            {rm === x.id ? <button className="ghost sm danger" disabled={busy} onClick={() => run('domain.remove', { id: x.id }, 'Address removed.')}>Yes, remove {x.host}</button>
+              : <button className="ghost sm danger" disabled={busy} onClick={() => setRm(x.id)}>Remove</button>}
+          </div>
+        </div>
+      ))}
+      {d.domains.length < 3 && (
+        <form className="bk-wa-line" onSubmit={async (e) => { e.preventDefault(); if (await run('domain.add', { host }, 'Address added. Now add the DNS records.')) setHost(''); }}>
+          <label className="field">Add an address<input value={host} onChange={(e) => setHost(e.target.value)} placeholder="booking.yourunit.in" autoCapitalize="none" spellCheck={false} /></label>
+          <button className="primary sm" disabled={busy || !host.trim()}>Add</button>
+        </form>
+      )}
+    </div>
   );
 }
