@@ -70,6 +70,7 @@ export default function BookingApp({ initial, unitName, user }) {
     d.can.book && ['book', 'Book a room'],
     d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
     ['mine', 'My bookings'],
+    d.can.bands && ['bands', 'Bands'],
     d.can.command && ['people', `People${d.asking ? ` · ${d.asking}` : ''}`],
     d.can.command && ['rooms', 'Rooms'],
     d.can.approve && ['log', 'History'],
@@ -92,6 +93,7 @@ export default function BookingApp({ initial, unitName, user }) {
         {tab === 'mine' && <List items={d.mine} empty="You have not asked for a room in the last month." onOpen={setOpen} />}
         {tab === 'people' && <People say={say} reload={reload} />}
         {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
+        {tab === 'bands' && <Bands d={d} say={say} />}
         {tab === 'log' && <History say={say} reload={reload} />}
       </main>
       {open && <BookingDialog b={open} d={d} say={say} close={() => setOpen(null)} reload={reload} />}
@@ -724,6 +726,178 @@ function RoomDialog({ r, say, close, reload }) {
         <label className="bk-check"><input type="checkbox" checked={f.reserve} onChange={set('reserve')} /> Reserve room (only the CO and Super Admin give it)</label>
         <label className="bk-check"><input type="checkbox" checked={f.active} onChange={set('active')} /> In use</label>
         <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save room'}</button>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- bands
+const BAND_KEYS = [['jazz', 'Jazz Band'], ['pipe', 'Pipe Band']];
+const BAND_STATUS = { confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Not approved', cancelled: 'Cancelled' };
+const bandDay = (day) => `${dow(day)} ${short(day)}`;
+
+function Bands({ d, say }) {
+  const [b, setB] = useState(null);
+  const [form, setForm] = useState(null); // a new or changed booking
+  const [open, setOpen] = useState(null);
+  const load = useCallback(async () => { try { setB(await call('bands')); } catch (e) { say(e.message, true); } }, [say]);
+  useEffect(() => { load(); }, [load]);
+  if (!b) return <p className="bk-none">Loading…</p>;
+  const days = [];
+  for (const x of b.list) { const last = days[days.length - 1]; if (last?.day === x.day) last.items.push(x); else days.push({ day: x.day, items: [x] }); }
+  const saveBands = async (key, on) => {
+    const next = BAND_KEYS.map(([k]) => k).filter((k) => (k === key ? on : b.bands.some((x) => x.key === k)));
+    try { await call('band.settings', { bands: next }); say('Saved.'); load(); } catch (e) { say(e.message, true); }
+  };
+  return (
+    <section>
+      <div className="bk-bar">
+        <h2>Bands</h2>
+        {b.can.book && b.bands.length > 0 && <button className="primary sm" onClick={() => setForm({ band: b.bands[0].key, day: addDays(d.today, 1), tbc: false })}>Book a band</button>}
+      </div>
+      {b.can.settings && (
+        <div className="bk-seg bk-band-has" aria-label="Bands this unit has">
+          <span className="muted">This unit has:</span>
+          {BAND_KEYS.map(([k, name]) => { const on = b.bands.some((x) => x.key === k); return <label key={k} className={on ? 'on' : ''}><input type="checkbox" checked={on} onChange={(e) => saveBands(k, e.target.checked)} />{name}</label>; })}
+        </div>
+      )}
+      {!b.bands.length ? <div className="bk-empty"><h2>No bands</h2><p>{b.can.settings ? 'Tick the bands your unit has above.' : 'Your unit has not added its bands yet.'}</p></div> : (
+        <>
+          {b.waiting.length > 0 && (
+            <>
+              <h3 className="bk-sub">Waiting for approval · {b.waiting.length}</h3>
+              <ul className="bk-list">{b.waiting.map((x) => <BandRow key={x.id} x={x} onOpen={setOpen} />)}</ul>
+            </>
+          )}
+          <h3 className="bk-sub">Coming up</h3>
+          {days.length ? days.map((g) => (
+            <div key={g.day} className="bk-band-day">
+              <div className="bk-band-date"><b>{dow(g.day)}</b><span>{short(g.day)}</span></div>
+              <ul className="bk-list">{g.items.map((x) => <BandRow key={x.id} x={x} onOpen={setOpen} />)}</ul>
+            </div>
+          )) : <p className="bk-none">No band bookings in the next two months.</p>}
+          {b.mine.length > 0 && (
+            <>
+              <h3 className="bk-sub">Asked by you</h3>
+              <ul className="bk-list">{b.mine.map((x) => <BandRow key={x.id} x={x} onOpen={setOpen} showDay />)}</ul>
+            </>
+          )}
+        </>
+      )}
+      {open && <BandDialog x={open} can={b.can} say={say} close={() => setOpen(null)} edit={() => { setForm({ ...open, tbc: open.timeTbc }); setOpen(null); }} done={() => { setOpen(null); load(); }} />}
+      {form && <BandForm f0={form} bands={b.bands} can={b.can} today={d.today} say={say} close={() => setForm(null)} done={() => { setForm(null); load(); }} />}
+    </section>
+  );
+}
+
+function BandRow({ x, onOpen, showDay }) {
+  return (
+    <li><button onClick={() => onOpen(x)}>
+      <span className="bk-band-row"><span className={`bk-band-dot ${x.band}`} aria-hidden="true" />
+        <span><b>{x.occasion}</b> · {x.bandName}<small>{showDay ? `${bandDay(x.day)} · ` : ''}{x.play}{x.venue ? ` · ${x.venue}` : ''}{x.missing.length ? ` · missing ${x.missing.join(', ')}` : ''}</small></span></span>
+      <span className={`bk-chip ${x.status}`}>{BAND_STATUS[x.status] || x.status}</span>
+    </button></li>
+  );
+}
+
+function BandDialog({ x, can, say, close, edit, done }) {
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
+  const [mode, setMode] = useState(null); // 'reject' | 'cancel' | 'force'
+  const run = async (action, data, ok) => {
+    setBusy(true);
+    try { const r = await call(action, { id: x.id, ...data }); say(r.warn ? `${ok} ${r.warn}` : ok); done(); }
+    catch (e) { if (/already booked then/.test(e.message) && action === 'band.decide') setMode('force'); say(e.message, true); }
+    finally { setBusy(false); }
+  };
+  const live = ['requested', 'confirmed'].includes(x.status);
+  return (
+    <Dialog title={x.occasion} onClose={close}>
+      <dl className="bk-dl">
+        <dt>Band</dt><dd>{x.bandName}</dd>
+        <dt>Status</dt><dd><span className={`bk-chip ${x.status}`}>{BAND_STATUS[x.status] || x.status}</span></dd>
+        <dt>When</dt><dd>{bandDay(x.day)}{x.endDay !== x.day ? ` – ${bandDay(x.endDay)}` : ''} · {x.play}</dd>
+        {x.report && <><dt>Report</dt><dd>{x.report.replace(':', '')}h</dd></>}
+        <dt>Venue</dt><dd>{x.venue || '–'}</dd>
+        {x.dress && <><dt>Dress</dt><dd>{x.dress}</dd></>}
+        {(x.contactName || x.contactMobile) && <><dt>Contact</dt><dd>{x.contactName}{x.contactMobile && <> · <a href={`tel:+91${x.contactMobile}`}>{x.contactMobile.slice(0, 5)} {x.contactMobile.slice(5)}</a></>}{x.category ? ` · ${x.category === 'retired' ? 'Retired' : 'Serving'}` : ''}</dd></>}
+        <dt>Asked by</dt><dd>{x.askedBy || '–'}</dd>
+        {x.decidedBy && <><dt>Decided by</dt><dd>{x.decidedBy}</dd></>}
+        {x.reason && <><dt>Reason</dt><dd>{x.reason}</dd></>}
+        {x.missing.length > 0 && <><dt>Missing</dt><dd className="bk-warn">{x.missing.join(', ')}</dd></>}
+      </dl>
+      {can.approve && x.status === 'requested' && mode !== 'reject' && mode !== 'cancel' && (
+        <div className="bk-actions">
+          <button className="primary" disabled={busy} onClick={() => run('band.decide', { decision: 'approve', force: mode === 'force' }, 'Approved.')}>{mode === 'force' ? 'Approve anyway' : 'Approve'}</button>
+          <button className="ghost" disabled={busy} onClick={() => setMode('reject')}>Decline</button>
+        </div>
+      )}
+      {(mode === 'reject' || mode === 'cancel') && (
+        <div className="bk-actions">
+          <label className="field">{mode === 'reject' ? 'Why not (the officer sees this)' : 'Reason for cancelling'}<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} autoFocus /></label>
+          <button className="ghost danger" disabled={busy || (!reason.trim() && (mode === 'reject' || x.status === 'confirmed'))}
+            onClick={() => (mode === 'reject' ? run('band.decide', { decision: 'reject', reason }, 'Declined.') : run('band.cancel', { reason }, 'Band booking cancelled.'))}>{mode === 'reject' ? 'Decline' : 'Cancel the booking'}</button>
+        </div>
+      )}
+      {live && !mode && (
+        <div className="bk-row-btns">
+          {can.approve && <button className="ghost sm" onClick={edit}>Change</button>}
+          {(can.approve || x.status === 'requested') && <button className="ghost sm danger" onClick={() => setMode('cancel')}>{x.status === 'requested' && !can.approve ? 'Withdraw request' : 'Cancel'}</button>}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function BandForm({ f0, bands, can, today, say, close, done }) {
+  const [f, setF] = useState({ occasion: '', endDay: '', from: '', to: '', report: '', venue: '', dress: '', contactName: '', contactMobile: '', category: '', ...f0 });
+  const [busy, setBusy] = useState(false);
+  const [force, setForce] = useState(false);
+  const set = (key) => (e) => setF((x) => ({ ...x, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const editing = !!f0.id;
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    const data = { ...f, from: f.tbc ? '' : f.from, to: f.tbc ? '' : f.to, force };
+    try {
+      const r = editing ? await call('band.update', data) : await call('band.request', data);
+      const ok = editing ? 'Band booking changed.' : r.status === 'confirmed' ? 'Band booked.' : 'Request sent. An approver decides.';
+      say(r.warn ? `${ok} ${r.warn}` : r.clash ? `${ok} Note: the band is already booked then (${r.clash}).` : ok);
+      done();
+    } catch (err) { if (/already booked then/.test(err.message)) setForce(true); say(err.message, true); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={editing ? 'Change band booking' : can.direct ? 'Book a band' : 'Ask for a band'} onClose={close}>
+      <form className="bk-form bk-band-form" onSubmit={save}>
+        <div className="bk-seg" role="radiogroup" aria-label="Band">
+          {bands.map((x) => <label key={x.key} className={f.band === x.key ? 'on' : ''}><input type="radio" name="band" checked={f.band === x.key} onChange={() => setF((y) => ({ ...y, band: x.key }))} />{x.name}</label>)}
+        </div>
+        <label className="field">Occasion<input required value={f.occasion} onChange={set('occasion')} maxLength={160} placeholder="e.g. Regimental dinner" /></label>
+        <div className="bk-grid">
+          <label className="field">Date<input type="date" required value={f.day} min={addDays(today, -1)} onChange={set('day')} /></label>
+          <label className="field">Last day (if more than one)<input type="date" value={f.endDay === f.day ? '' : f.endDay} min={f.day} onChange={set('endDay')} /></label>
+        </div>
+        <label className="bk-check"><input type="checkbox" checked={!!f.tbc} onChange={set('tbc')} /> Time not known yet</label>
+        {!f.tbc && (
+          <div className="bk-grid">
+            <label className="field">Plays from<input type="time" required value={f.from} onChange={set('from')} /></label>
+            <label className="field">Until<input type="time" required value={f.to} onChange={set('to')} /></label>
+          </div>
+        )}
+        <div className="bk-grid">
+          <label className="field">Venue<input value={f.venue} onChange={set('venue')} maxLength={200} placeholder="Can be added later" /></label>
+          <label className="field">Dress<input value={f.dress} onChange={set('dress')} maxLength={60} placeholder="e.g. Ceremonial" /></label>
+        </div>
+        <div className="bk-grid">
+          <label className="field">Contact name<input value={f.contactName} onChange={set('contactName')} maxLength={80} /></label>
+          <label className="field">Contact mobile<input type="tel" inputMode="numeric" value={f.contactMobile} onChange={set('contactMobile')} placeholder="10 digits" /></label>
+        </div>
+        <div className="bk-seg" role="radiogroup" aria-label="Booked for">
+          {[['serving', 'Serving'], ['retired', 'Retired'], ['', 'Not known yet']].map(([v, l]) => <label key={l} className={f.category === v ? 'on' : ''}><input type="radio" name="cat" checked={f.category === v} onChange={() => setF((y) => ({ ...y, category: v }))} />{l}</label>)}
+        </div>
+        {can.approve && !can.direct && !editing && <label className="bk-check"><input type="checkbox" checked={!!f.book} onChange={set('book')} /> Book it now (no approval needed)</label>}
+        <button className="primary" disabled={busy}>{busy ? 'Please wait…' : force ? 'Save anyway (the band is already booked then)' : editing ? 'Save changes' : can.direct || f.book ? 'Book the band' : 'Send request'}</button>
       </form>
     </Dialog>
   );

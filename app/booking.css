@@ -123,3 +123,15 @@
 .bk-wa-line .field { flex: 1 1 260px; font-size: 13px; }
 .bk-wa-line .field input { height: 46px; font-size: 16px; }
 .bk-wa-line .primary.sm { height: 46px; }
+
+/* bands */
+.bk-band-has { align-items: center; margin-bottom: 16px; }
+.bk-band-has .muted { font-size: 14px; margin-right: 4px; }
+.bk-band-day { display: grid; grid-template-columns: 64px 1fr; gap: 12px; margin-bottom: 10px; animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
+.bk-band-date { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 64px; border-radius: 16px; background: var(--ink); color: #fff; font-size: 13px; }
+.bk-band-date b { font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--gold); }
+.bk-band-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bk-band-dot { flex: none; width: 10px; height: 38px; border-radius: 6px; background: #7A1F2B; }
+.bk-band-dot.pipe { background: #1F3A5F; }
+.bk-band-form { max-width: none; }
+@media (max-width: 760px) { .bk-band-day { grid-template-columns: 1fr; } .bk-band-date { flex-direction: row; gap: 8px; height: 34px; justify-content: flex-start; padding: 0 14px; width: max-content; } }
