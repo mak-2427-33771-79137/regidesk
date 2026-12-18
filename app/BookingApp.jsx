@@ -67,6 +67,7 @@ export default function BookingApp({ initial, unitName, user }) {
     d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
     ['mine', 'My bookings'],
     d.can.command && ['rooms', 'Rooms'],
+    d.can.approve && ['log', 'History'],
   ].filter(Boolean);
 
   return (
@@ -84,6 +85,7 @@ export default function BookingApp({ initial, unitName, user }) {
         {tab === 'approve' && <Approvals d={d} say={say} reload={reload} />}
         {tab === 'mine' && <List items={d.mine} empty="You have not asked for a room in the last month." onOpen={setOpen} />}
         {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
+        {tab === 'log' && <History say={say} reload={reload} />}
       </main>
       {open && <BookingDialog b={open} d={d} say={say} close={() => setOpen(null)} reload={reload} />}
       {toast && <div key={toast.at} className={`bk-toast${toast.bad ? ' bad' : ''}`} role="status">{toast.t}</div>}
@@ -122,7 +124,7 @@ function Calendar({ d, reload, onOpen, goBook }) {
               {d.bookings.filter((b) => b.roomId === r.id && dayPos(b.start, d.from) < DAYS && dayPos(b.end, d.from) > 0).map((b) => {
                 const a = Math.max(0, dayPos(b.start, d.from)); const z = Math.min(DAYS, dayPos(b.end, d.from));
                 return (
-                  <button key={b.id} className={`bk-stay ${b.status} ${b.kind}`} style={{ left: `${(a / DAYS) * 100}%`, width: `${((z - a) / DAYS) * 100}%` }} onClick={() => onOpen(b)} title={`${b.who} · ${b.span}`}>
+                  <button key={b.id} className={`bk-stay ${b.status} ${b.kind}${b.overlap ? ' overlap' : ''}`} style={{ left: `${(a / DAYS) * 100}%`, width: `${((z - a) / DAYS) * 100}%` }} onClick={() => onOpen(b)} title={`${b.who} · ${b.span}`}>
                     {b.kind === 'block' ? `Blocked: ${b.name}` : b.who}
                   </button>
                 );
@@ -153,6 +155,10 @@ function List({ items, empty, onOpen }) {
 function BookingDialog({ b, d, say, close, reload }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState(null); // null | 'move' | 'edit'
+  const live = ['requested', 'confirmed'].includes(b.status);
+  if (mode === 'move') return <MoveDialog b={b} say={say} close={close} reload={reload} />;
+  if (mode === 'edit') return <EditDialog b={b} say={say} close={close} reload={reload} />;
   const own = b.askedById && d.mine.some((m) => m.id === b.id);
   const mayCancel = (b.status === 'requested' && own) || (['requested', 'confirmed'].includes(b.status) && d.can.cancel);
   const needReason = b.status === 'confirmed';
@@ -173,7 +179,15 @@ function BookingDialog({ b, d, say, close, reload }) {
         <dt>Asked by</dt><dd>{b.askedBy || '–'}</dd>
         {b.decidedBy && <><dt>{b.status === 'rejected' ? 'Declined by' : 'Decided by'}</dt><dd>{b.decidedBy}</dd></>}
         {b.reason && <><dt>Reason</dt><dd>{b.reason}</dd></>}
+        {b.changedBy && <><dt>Last change</dt><dd>{b.changedWhat} by {b.changedBy}</dd></>}
+        {b.overlap && <><dt>Overlap</dt><dd className="bk-warn">{b.overlap}</dd></>}
       </dl>
+      {d.can.approve && live && (
+        <div className="bk-row-btns">
+          {b.status === 'confirmed' && b.kind === 'guest' && <button className="ghost sm" onClick={() => setMode('move')}>Move to another room</button>}
+          <button className="ghost sm" onClick={() => setMode('edit')}>Change dates or details</button>
+        </div>
+      )}
       {mayCancel && (
         <div className="bk-actions">
           {needReason && <label className="field">Reason for cancelling<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="The officer who asked sees this" /></label>}
@@ -181,6 +195,106 @@ function BookingDialog({ b, d, say, close, reload }) {
         </div>
       )}
     </Dialog>
+  );
+}
+
+function MoveDialog({ b, say, close, reload }) {
+  const [fits, setFits] = useState(null);
+  const [roomId, setRoomId] = useState(null);
+  const [clash, setClash] = useState(null); // a time clash the approver may choose to go ahead with
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    call('fit', { inDay: b.startDay, inHm: b.inHm, outDay: b.endDay, outHm: b.outHm, exceptId: b.id })
+      .then((r) => setFits(r.rooms.filter((x) => x.roomId !== b.roomId))).catch((e) => say(e.message, true));
+  }, [b, say]);
+  const go = async (overTime = false) => {
+    setBusy(true);
+    try {
+      const r = await call('move', { id: b.id, roomId, overTime });
+      say(r.overlap ? 'Moved. The room is marked as overlapping until it is sorted.' : 'Moved.'); close(); reload();
+    } catch (e) {
+      if (/time clash/.test(e.message)) setClash(e.message); else say(e.message, true);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={`Move ${b.who}`} onClose={close}>
+      <p className="muted">Now in {b.room} · {b.span}</p>
+      {fits ? (
+        <div className="bk-fits" role="radiogroup" aria-label="Move to">
+          {fits.map((r) => (
+            <label key={r.roomId} className={`bk-fit ${r.state}${roomId === r.roomId ? ' on' : ''}`}>
+              <input type="radio" name="room" checked={roomId === r.roomId} onChange={() => { setRoomId(r.roomId); setClash(null); }} />
+              <span><b>{r.room}{r.reserve ? ' (Reserve)' : ''}</b><small>{r.why}</small></span>
+              <em>{r.state === 'free' ? 'Free' : r.state === 'tight' ? 'Tight' : 'Taken'}</em>
+            </label>
+          ))}
+        </div>
+      ) : <p className="muted">Checking rooms…</p>}
+      {clash && <p className="banner bad">{clash}</p>}
+      <div className="bk-actions">
+        {clash
+          ? <button className="primary" disabled={busy} onClick={() => go(true)}>Move with the time clash</button>
+          : <button className="primary" disabled={busy || !roomId} onClick={() => go()}>{busy ? 'Moving…' : 'Move'}</button>}
+      </div>
+    </Dialog>
+  );
+}
+
+function EditDialog({ b, say, close, reload }) {
+  const [f, setF] = useState({ inDay: b.startDay, inHm: b.inKnown ? b.inHm : '', outDay: b.endDay, outHm: b.outKnown ? b.outHm : '', rank: b.rank, name: b.name, unit: b.unit, mobile: b.mobile, guests: b.guests, special: b.special });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await call('update', { id: b.id, ...f }); say('Booking changed.'); close(); reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={`Change ${b.who}`} onClose={close}>
+      <form className="bk-form plain" onSubmit={save}>
+        <div className="bk-grid">
+          <label className="field">Arrival<input type="date" required value={f.inDay} onChange={set('inDay')} /></label>
+          <label className="field">Time<input type="time" value={f.inHm} onChange={set('inHm')} /></label>
+          <label className="field">Departure<input type="date" required value={f.outDay} min={f.inDay} onChange={set('outDay')} /></label>
+          <label className="field">Time<input type="time" value={f.outHm} onChange={set('outHm')} /></label>
+          {b.kind !== 'block' && <label className="field">Rank<input value={f.rank} onChange={set('rank')} maxLength={30} /></label>}
+          <label className="field">{b.kind === 'block' ? 'What for' : 'Name'}<input required value={f.name} onChange={set('name')} maxLength={160} /></label>
+          {b.kind !== 'block' && <label className="field">Unit<input value={f.unit} onChange={set('unit')} maxLength={80} /></label>}
+          {b.kind !== 'block' && <label className="field">Mobile<input inputMode="numeric" value={f.mobile} onChange={set('mobile')} maxLength={14} /></label>}
+          {b.kind !== 'block' && <label className="field">Guests<input type="number" min={1} max={20} value={f.guests} onChange={set('guests')} /></label>}
+        </div>
+        <label className="field">Notes<input value={f.special} onChange={set('special')} maxLength={300} /></label>
+        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- history (approvers)
+const ACTION = { 'room.request': 'Asked', 'room.book': 'Booked', 'room.approve': 'Approved', 'room.reject': 'Declined', 'room.cancel': 'Cancelled', 'room.move': 'Moved', 'room.update': 'Changed', 'room.restore': 'Restored', 'room.add': 'Room added', 'room.edit': 'Room changed' };
+const when = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+function History({ say, reload }) {
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const load = useCallback(() => call('history').then((r) => setRows(r.rows)).catch((e) => say(e.message, true)), [say]);
+  useEffect(() => { load(); }, [load]);
+  const undo = async (r) => {
+    setBusy(r.id);
+    try { await call('undo', { logId: r.id }); say('Undone.'); await load(); reload(); } catch (e) { say(e.message, true); } finally { setBusy(null); }
+  };
+  if (!rows) return <p className="muted">Loading…</p>;
+  if (!rows.length) return <p className="bk-none">Nothing has changed yet.</p>;
+  return (
+    <section>
+      <h2>History</h2>
+      <ul className="bk-list">
+        {rows.map((r) => (
+          <li key={r.id} className="bk-req">
+            <span><b>{ACTION[r.action] || r.action}</b> · {r.details}<small>{r.who} · {when(r.at)} IST</small></span>
+            {r.undo && <button className="ghost sm" disabled={busy === r.id} onClick={() => undo(r)}>Undo</button>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
