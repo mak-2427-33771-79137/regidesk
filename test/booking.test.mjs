@@ -2,7 +2,7 @@ import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDb, closeDb } from './helpers.mjs';
 import { bk, bkInsert } from '../lib/unit.js';
-import { saveRoom, requestRoom, decide, cancel, bookingData, whereCanStay, fromIst, istDay, addDays } from '../lib/booking.js';
+import { saveRoom, requestRoom, decide, cancel, bookingData, whereCanStay, fromIst, istDay, addDays, move, update, history, undo } from '../lib/booking.js';
 
 after(closeDb);
 let k, A, B, officer, co, adj, mess, otherCo;
@@ -112,4 +112,53 @@ test('the booking screen reads with a handful of indexed queries', async () => {
   assert.ok(seen.every((s) => /`unit_id` = \?/.test(s) || /unit_settings/.test(s)), 'every query is limited to the unit');
   const [plan] = await k.raw('explain select * from bk_bookings where unit_id = ? and status in (?, ?) and start_at < ? and end_at > ?', [A.id, 'confirmed', 'requested', new Date(), new Date()]);
   assert.notEqual(plan[0].type, 'ALL', 'the calendar query uses an index');
+});
+
+test('approvers move a guest; a whole-night clash is refused, a change-over time clash only when asked', async () => {
+  const { id: r1 } = await saveRoom(A, co, { name: 'Room 1' });
+  const { id: r2 } = await saveRoom(A, co, { name: 'Room 2' });
+  const g = await ask(co, 1, 3, { roomId: r1, inHm: '12:00', outHm: '10:00' });
+  await assert.rejects(move(A, officer, { id: g.id, roomId: r2 }), /Only approvers/);
+  // Room 2: a guest leaving at 1400h on the arrival day (time clash) …
+  const early = await ask(co, 0, 1, { roomId: r2, outHm: '14:00' });
+  await assert.rejects(move(A, adj, { id: g.id, roomId: r2 }), /time clash/);
+  const r = await move(A, adj, { id: g.id, roomId: r2, overTime: true });
+  assert.equal(r.overlap, true);
+  let row = await bk(k, 'bk_bookings', A).where({ id: g.id }).first();
+  assert.equal(row.room_id, r2);
+  assert.match(row.overlap_note, /time clash/);
+  // … but a whole-night clash never goes ahead
+  await cancel(A, co, { id: early.id, reason: 'x' });
+  await ask(co, 1, 3, { roomId: r1 });
+  await assert.rejects(move(A, adj, { id: g.id, roomId: r1, overTime: true }), /not free/);
+  // undo puts it back where it was (here: blocked, since Room 1 is now taken)
+  const { rows } = await history(A, adj);
+  const mv = rows.find((x) => x.action === 'room.move');
+  assert.equal(mv.undo, true);
+  await assert.rejects(undo(A, adj, { logId: mv.id }), /not free/);
+  row = await bk(k, 'bk_bookings', A).where({ id: g.id }).first();
+  assert.equal(row.room_id, r2);
+});
+
+test('undo brings back a cancelled booking once, if its room is still free', async () => {
+  const { id: r1 } = await saveRoom(A, co, { name: 'Room 1' });
+  const g = await ask(co, 1, 3, { roomId: r1 });
+  await cancel(A, co, { id: g.id, reason: 'Guest not coming' });
+  const log = (await history(A, co)).rows.find((x) => x.action === 'room.cancel');
+  await undo(A, co, { logId: log.id });
+  assert.equal((await bk(k, 'bk_bookings', A).where({ id: g.id }).first()).status, 'confirmed');
+  await assert.rejects(undo(A, co, { logId: log.id }), /Nothing to undo/);
+  await assert.rejects(undo(B, otherCo, { logId: log.id }), /Nothing to undo/, 'another unit cannot undo it');
+});
+
+test('changing dates keeps the room free of clashes and says what changed', async () => {
+  const { id: r1 } = await saveRoom(A, co, { name: 'Room 1' });
+  const g = await ask(co, 1, 3, { roomId: r1 });
+  await ask(co, 5, 7, { roomId: r1 });
+  await assert.rejects(update(A, adj, { id: g.id, inDay: day(1), outDay: day(6), name: 'Lt Col Rao' }), /not free then/);
+  await assert.rejects(update(A, officer, { id: g.id, inDay: day(1), outDay: day(4), name: 'Lt Col Rao' }), /Only approvers/);
+  await update(A, adj, { id: g.id, inDay: day(1), outDay: day(4), name: 'Lt Col Rao', guests: 2 });
+  const row = await bk(k, 'bk_bookings', A).where({ id: g.id }).first();
+  assert.equal(row.changed_what, 'dates / timings, guests');
+  assert.equal(istDay(row.end_at), day(4));
 });
