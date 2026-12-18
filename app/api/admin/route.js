@@ -1,0 +1,40 @@
+// Platform admin, on the platform's own address only. POST { action, ... }
+//   code, verify, logout: sign-in with a WhatsApp code
+//   units { status, before }, contacts { id }, move { id, move, reason }: the units
+//   settings, settings.save { domain, approval }, admin.add { name, mobile }, admin.remove { id }
+import { headers } from 'next/headers';
+import { sameOrigin, answer } from '../../../lib/api.js';
+import { UserError } from '../../../lib/util.js';
+import { adminCode, adminVerify, adminSignOut, listUnits, unitContacts, moveUnit, adminSettings, saveSettings, addAdmin, removeAdmin } from '../../../lib/admin.js';
+import { onPlatform, currentAdmin, setAdminCookie, readAdminCookie, clearAdminCookie } from '../../../lib/adminVisit.js';
+
+export const dynamic = 'force-dynamic';
+
+const SIGNED_IN = {
+  units: (a, b) => listUnits(b),
+  contacts: (a, b) => unitContacts(b.id),
+  move: (a, b) => moveUnit(a, b.id, b.move, b.reason),
+  settings: () => adminSettings(),
+  'settings.save': (a, b) => saveSettings(a, b),
+  'admin.add': (a, b) => addAdmin(b),
+  'admin.remove': (a, b) => removeAdmin(a, b.id),
+};
+
+export async function POST(req) {
+  return answer('admin', async () => {
+    sameOrigin(req);
+    if (!(await onPlatform())) throw new UserError('Not found.', 404);
+    const b = await req.json().catch(() => ({}));
+    if (b.action === 'code') return adminCode(b.mobile, { resend: !!b.resend });
+    if (b.action === 'verify') {
+      await setAdminCookie(await adminVerify(b.mobile, b.code, { device: (await headers()).get('user-agent') }));
+      return { ok: true };
+    }
+    if (b.action === 'logout') { await adminSignOut(await readAdminCookie()); await clearAdminCookie(); return { ok: true }; }
+    const fn = SIGNED_IN[b.action];
+    if (!fn) throw new UserError('Unknown action.');
+    const admin = await currentAdmin();
+    if (!admin) throw new UserError('Please sign in again.', 401);
+    return fn(admin, b);
+  });
+}

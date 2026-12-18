@@ -7,6 +7,7 @@ import { platformDomain } from '../lib/platform.js';
 import { bookingData } from '../lib/booking.js';
 import BookingApp from './BookingApp.jsx';
 import Landing from './Landing.jsx';
+import GoLive from './GoLive.jsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,11 @@ export default async function Home() {
   if (place.kind === 'unit') {
     const u = place.unit;
     const paused = u.status === 'suspended';
-    if (user && !paused) return <BookingApp initial={await bookingData(u, user)} unitName={u.name} user={fullName(user)} />;
+    if (user && !paused) {
+      const app = <BookingApp initial={await bookingData(u, user)} unitName={u.name} user={fullName(user)} />;
+      // not live yet: only Super Admins get this far (lib/signin.js), and they see how to go live
+      return u.status === 'live' ? app : <><GoLive status={u.status} note={u.suspended_reason} />{app}</>;
+    }
     return (
       <main className="wrap"><div className="card">
         <span className="tag">{paused ? 'Paused' : u.status === 'live' ? 'Live' : 'Setting up'}</span>
