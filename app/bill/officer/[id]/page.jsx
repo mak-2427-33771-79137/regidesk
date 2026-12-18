@@ -5,6 +5,7 @@ import { currentVisit } from '../../../../lib/session.js';
 import { officerBill } from '../../../../lib/messofficer.js';
 import { UserError } from '../../../../lib/util.js';
 import PrintButton from '../../PrintButton.jsx';
+import { LogoMark } from '../../../Logo.jsx';
 import '../../bill.css';
 
 export const dynamic = 'force-dynamic';
@@ -58,7 +59,7 @@ export default async function OfficerBillPage({ params }) {
         {b.status === 'paid'
           ? <p className="pb-paid">Paid by {MODE[b.mode] || b.mode} on {day(b.paidAt)}. Thank you.</p>
           : r.upi && <p className="pb-note"><b>Pay by UPI</b> to {r.upi}. Put the bill number in the note.</p>}
-        <footer className="pb-foot"><span>Made in Regidesk from the mess marks and chits for {month}.</span>{r.pmc && <span>PMC: {r.pmc}</span>}</footer>
+        <footer className="pb-foot"><span className="pb-made"><LogoMark size={16} tone="mono" />Made in Regidesk from the mess marks and chits for {month}.</span>{r.pmc && <span>PMC: {r.pmc}</span>}</footer>
       </article>
     </main>
   );

@@ -5,6 +5,7 @@ import { listUnits, adminSettings } from '../../lib/admin.js';
 import { platformDomain } from '../../lib/platform.js';
 import AdminLogin from './AdminLogin.jsx';
 import AdminApp from './AdminApp.jsx';
+import { LogoMark } from '../Logo.jsx';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Platform admin · Regidesk', robots: { index: false } };
@@ -17,7 +18,7 @@ export default async function Admin() {
       <main className="signin">
         <section className="signin-side" style={{ '--tint': '#0F6B47' }}>
           <div className="orb" aria-hidden="true" />
-          <div className="crest" aria-hidden="true">RD</div>
+          <div className="crest" aria-hidden="true"><LogoMark size={34} tone="reverse" /></div>
           <p className="kicker">REGIDESK</p>
           <h1>Platform admin</h1>
           <p className="lede">Approve new units, pause and restore them, and change the platform’s settings.</p>

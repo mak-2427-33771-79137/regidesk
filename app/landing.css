@@ -1,7 +1,7 @@
 .ld { min-height: 100vh; background: radial-gradient(1200px 600px at 85% -10%, rgba(232,196,106,.18), transparent 60%), linear-gradient(180deg, #0B1210 0, #102A1E 560px, var(--bg) 560px); }
 .ld-top { max-width: 1180px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 20px clamp(18px, 4vw, 40px); }
 .ld-brand { color: #EEF3EF; font-weight: 800; letter-spacing: -.3px; display: flex; align-items: center; gap: 10px; }
-.ld-brand i { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, var(--green), var(--gold)); }
+.ld-brand svg { flex: none; }
 .ld-top-cta { color: #EEF3EF; font-weight: 600; font-size: 14px; border: 1px solid rgba(255,255,255,.25); padding: 9px 16px; border-radius: 999px; transition: background .2s; }
 .ld-top-cta:hover { background: rgba(255,255,255,.08); }
 .ld-hero { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; padding: 40px clamp(18px, 4vw, 40px) 70px; }
