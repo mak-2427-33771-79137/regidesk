@@ -1,10 +1,11 @@
-// Placeholder home page: shows what this address points at. The landing page, sign-up and the
-// booking app replace it in later PRs.
+// Home: a unit's booking screen once signed in; otherwise what this address points at.
+// The landing page and sign-up replace the platform placeholder in later PRs.
 import { redirect, notFound } from 'next/navigation';
 import { currentVisit } from '../lib/session.js';
 import { fullName } from '../lib/util.js';
-import SignOut from './SignOut.jsx';
 import { platformDomain } from '../lib/platform.js';
+import { bookingData } from '../lib/booking.js';
+import BookingApp from './BookingApp.jsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,12 +19,13 @@ export default async function Home() {
   if (place.kind === 'unit') {
     const u = place.unit;
     const paused = u.status === 'suspended';
+    if (user && !paused) return <BookingApp initial={await bookingData(u, user)} unitName={u.name} user={fullName(user)} />;
     return (
       <main className="wrap"><div className="card">
         <span className="tag">{paused ? 'Paused' : u.status === 'live' ? 'Live' : 'Setting up'}</span>
         <h1>{u.name}</h1>
-        <p>{paused ? 'Booking for this unit is paused. Please contact your unit.' : user ? `Signed in as ${fullName(user)}. Booking screens arrive here next.` : 'Forefirst Booking for this unit opens here soon.'}</p>
-        {!paused && (user ? <SignOut /> : <a className="primary" href="/login" style={{ display: 'inline-flex', alignItems: 'center', padding: '0 22px', height: 48, marginTop: 18 }}>Sign in</a>)}
+        <p>{paused ? 'Booking for this unit is paused. Please contact your unit.' : 'Forefirst Booking for this unit opens here soon.'}</p>
+        {!paused && (<a className="primary" href="/login" style={{ display: 'inline-flex', alignItems: 'center', padding: '0 22px', height: 48, marginTop: 18 }}>Sign in</a>)}
       </div></main>
     );
   }
