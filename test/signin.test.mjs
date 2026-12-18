@@ -107,3 +107,9 @@ test('when WhatsApp cannot send, the person is told and nothing is saved as sent
   assert.equal((await bk(k, 'bk_wa', A).first()).status, 'failed');
   assert.equal(await bk(k, 'bk_otps', A).first(), undefined);
 });
+
+test('the shared number can come from environment variables, which win over the stored setting', async () => {
+  const { envMeta } = await import('../lib/wa.js');
+  assert.deepEqual(envMeta({ WA_PHONE_ID: ' 123 ', WA_TOKEN: 'tok', WA_WABA_ID: '', WA_APP_SECRET: undefined }), { phoneId: '123', token: 'tok' });
+  assert.deepEqual(envMeta({}), {});
+});
