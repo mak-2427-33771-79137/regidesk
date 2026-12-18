@@ -70,6 +70,9 @@ function Units({ units, setUnits, domain, say }) {
   const [ask, setAsk] = useState(null); // { unit, move } needing a reason
   const [who, setWho] = useState({}); // unit id → Super Admins
   const [mods, setMods] = useState(null); // the unit whose modules are open
+  const [doms, setDoms] = useState(null); // the unit whose own addresses are open
+  const [waiting, setWaiting] = useState([]); // own addresses verified, to connect on the hosting
+  useEffect(() => { call('domains.waiting').then(setWaiting).catch(() => {}); }, []);
   const load = async (status, before = null) => {
     setBusy(true);
     try {
@@ -104,6 +107,13 @@ function Units({ units, setUnits, domain, say }) {
           ))}
         </div>
       </div>
+      {waiting.length > 0 && (
+        <div className="ad-wait">
+          <b>Own addresses to connect on the hosting · {waiting.length}</b>
+          <p className="muted">Each unit proved the domain is theirs. Add it to the website on Hostinger (with SSL); the unit can then make it its main address.</p>
+          <ul>{waiting.map((w) => <li key={w.id}><code>{w.host}</code> · {w.unit} <small>verified {ist(w.verifiedAt)}</small></li>)}</ul>
+        </div>
+      )}
       {!units.units.length ? (
         <div className="bk-empty"><h2>{units.status === 'pending' ? 'Nothing waiting' : 'No units here'}</h2>
           <p>{units.status === 'pending' ? 'When a unit’s Super Admin asks to go live, it shows here for you to approve.' : 'Units with this status will show here.'}</p></div>
@@ -123,6 +133,7 @@ function Units({ units, setUnits, domain, say }) {
               </div>
               <div className="ad-acts">
                 <button className="ghost sm" onClick={() => setMods(u)}>Modules</button>
+                <button className="ghost sm" onClick={() => setDoms(u)}>Addresses</button>
                 {!who[u.id] && <button className="ghost sm" onClick={() => contacts(u)}>Super Admin</button>}
                 {u.status === 'pending' && <><button className="ghost sm" disabled={busy} onClick={() => setAsk({ unit: u, move: 'back' })}>Not yet</button>
                   <button className="primary sm" disabled={busy} onClick={() => move(u, 'approve')}>Approve</button></>}
@@ -136,6 +147,7 @@ function Units({ units, setUnits, domain, say }) {
       )}
       {units.more && <button className="ghost sm ad-more" disabled={busy} onClick={() => load(units.status, units.more)}>Show more</button>}
       {mods && <ModulesDialog unit={mods} say={say} close={() => setMods(null)} />}
+      {doms && <DomainsDialog unit={doms} say={say} close={() => { setDoms(null); call('domains.waiting').then(setWaiting).catch(() => {}); }} />}
       {ask && <ReasonDialog ask={ask} busy={busy} close={() => setAsk(null)} go={(r) => move(ask.unit, ask.move, r)} />}
     </section>
   );
@@ -161,6 +173,34 @@ function ModulesDialog({ unit, say, close }) {
           <span><b>{x.name}</b><small>{x.allowed ? `${MOD_TEXT[key]} ${x.on ? 'On in the unit.' : 'Allowed, but the unit has it off.'}` : 'Stopped: greyed out in the unit.'}</small></span>
         </label>
       ))}
+      <button className="ghost" onClick={close}>Done</button>
+    </Dialog>
+  );
+}
+
+const DOM_TEXT = { dns: 'Waiting for the unit’s DNS records', verified: 'Verified: connect it on the hosting', main: 'Main address' };
+function DomainsDialog({ unit, say, close }) {
+  const [d, setD] = useState(null);
+  const [rm, setRm] = useState(null);
+  const load = useCallback(() => call('domains', { id: unit.id }).then(setD).catch((e) => say(e.message, true)), [unit.id, say]);
+  useEffect(() => { load(); }, [load]);
+  const remove = async (x) => {
+    try { await call('domain.remove', { unitId: unit.id, id: x.id }); say(`${x.host} removed from ${unit.name}.`); setRm(null); load(); } catch (e) { say(e.message, true); }
+  };
+  return (
+    <Dialog title={`Addresses · ${unit.name}`} onClose={close}>
+      {!d ? <p className="muted">Loading…</p> : (
+        <>
+          <p className="muted">Sub-address: <b>{d.sub}</b></p>
+          {!d.domains.length && <p className="muted">No own address added.</p>}
+          {d.domains.map((x) => (
+            <div key={x.id} className="ad-dom">
+              <span><b>{x.host}</b><small>{DOM_TEXT[x.state]}</small></span>
+              {rm === x.id ? <button className="ghost sm danger" onClick={() => remove(x)}>Yes, remove</button> : <button className="ghost sm" onClick={() => setRm(x.id)}>Remove</button>}
+            </div>
+          ))}
+        </>
+      )}
       <button className="ghost" onClick={close}>Done</button>
     </Dialog>
   );
