@@ -2,7 +2,8 @@
 // The signed-in booking screen: calendar, book a room, approvals, my bookings and (CO, 2IC, Super Admin) rooms.
 // In-page dialogs and toasts only: no alert(), confirm() or prompt().
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { call, Dialog } from './ui.jsx';
+import MessBills, { MessRates, GuestBillDialog, MyMessBills } from './MessBills.jsx';
 import './booking.css';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -20,32 +21,6 @@ async function signOut() {
   window.location.replace('/login');
 }
 
-async function call(action, data = {}) {
-  const r = await fetch('/api/booking', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...data }) });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { window.location.href = '/login'; throw new Error(j.error); }
-  if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
-  return j;
-}
-
-function Dialog({ title, children, onClose }) {
-  useEffect(() => {
-    const esc = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
-  // on document.body, so the page's animation never traps it under the header
-  return createPortal(
-    <div className="bk-veil" onClick={onClose}>
-      <div className="bk-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="bk-dialog-head"><h3>{title}</h3><button className="bk-x" onClick={onClose} aria-label="Close">×</button></div>
-        {children}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
 // what happened to the WhatsApp to the guest, after an action
 const WA_SAY = { sent: 'The guest has the confirmation on WhatsApp.', scheduled: 'The guest gets the confirmation on WhatsApp shortly.', failed: 'The WhatsApp to the guest did not go: see the booking.', off: '', 'no number': '', held: '', stopped: 'The WhatsApp to the guest was stopped before it went.' };
 const waSay = (base, wa) => [base, WA_SAY[wa]].filter(Boolean).join(' ');
@@ -57,7 +32,7 @@ export default function BookingApp({ initial, unitName, user }) {
   const [tab, setTab] = useState(() => {
     const mm = initial.modules;
     if (initial.can.rooms) return initial.can.mess ? 'today' : 'cal';
-    return initial.can.bands ? 'bands' : initial.can.settings ? 'settings' : 'none';
+    return initial.can.bands ? 'bands' : initial.can.bills ? 'bills' : initial.can.settings ? 'settings' : initial.can.myBills ? 'mybills' : 'none';
   });
   const [toast, setToast] = useState(null);
   const [open, setOpen] = useState(null); // a booking shown in the dialog
@@ -79,6 +54,8 @@ export default function BookingApp({ initial, unitName, user }) {
     roomsOn && d.can.book && ['book', 'Book a room'],
     roomsOn && d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
     roomsOn && ['mine', 'My bookings'],
+    d.can.bills && ['bills', 'Mess bills'],
+    d.can.myBills && ['mybills', 'My mess bills'],
     !m.rooms.allowed && !staff && ['x-rooms', 'Guest rooms', true],
     d.can.bands && ['bands', 'Bands'],
     !bandsAllowed && ['x-bands', 'Bands', true],
@@ -100,7 +77,7 @@ export default function BookingApp({ initial, unitName, user }) {
         </nav>
       </header>
       <main className="bk-main">
-        {tab === 'today' && <Today d={d} say={say} reload={reload} onOpen={setOpen} />}
+        {tab === 'today' && <Today d={d} unitName={unitName} say={say} reload={reload} onOpen={setOpen} />}
         {tab === 'cal' && <Calendar d={d} reload={reload} onOpen={setOpen} goBook={() => setTab('book')} />}
         {tab === 'book' && <Book d={d} say={say} done={async () => { await reload(); setTab(d.can.command ? 'cal' : 'mine'); }} />}
         {tab === 'approve' && <Approvals d={d} say={say} reload={reload} />}
@@ -108,6 +85,8 @@ export default function BookingApp({ initial, unitName, user }) {
         {tab === 'people' && <People say={say} reload={reload} />}
         {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
         {tab === 'bands' && <Bands d={d} say={say} />}
+        {tab === 'bills' && <MessBills d={d} unitName={unitName} say={say} />}
+        {tab === 'mybills' && <MyMessBills say={say} />}
         {tab === 'settings' && <UnitSettings d={d} say={say} reload={reload} />}
         {tab === 'none' && <div className="bk-empty"><h2>Nothing here yet</h2><p>Your unit has not turned on Guest rooms or Bands.</p></div>}
         {tab === 'log' && <History say={say} reload={reload} />}
@@ -309,7 +288,7 @@ function EditDialog({ b, say, close, reload }) {
 const hh = (iso) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '') + 'h';
 const istD = (iso) => new Date(Date.parse(iso) + IST).toISOString().slice(0, 10);
 const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-function Today({ d, say, reload, onOpen }) {
+function Today({ d, unitName, say, reload, onOpen }) {
   const [act, setAct] = useState(null); // { b, what: 'arrived' | 'departed' | 'bill' }
   const [occ, setOcc] = useState(null);
   useEffect(() => { if (d.from !== addDays(d.today, -1)) reload(addDays(d.today, -1)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -345,7 +324,7 @@ function Today({ d, say, reload, onOpen }) {
           <button className="ghost sm" onClick={() => setAct({ b, what: 'departed' })}>Left early</button></Card>)} />
       {left.length > 0 && <Section title="Left, bill not paid" items={left} render={(b) => (
         <Card key={b.id} b={b}><button className="ghost sm" onClick={() => setAct({ b, what: 'bill' })}>Bill</button></Card>)} />}
-      {act && (act.what === 'bill' ? <BillDialog {...act} say={say} close={() => setAct(null)} reload={reload} /> : <MarkDialog {...act} say={say} close={() => setAct(null)} reload={reload} />)}
+      {act && (act.what === 'bill' ? <GuestBillDialog id={act.b.id} unitName={unitName} say={say} close={() => setAct(null)} done={reload} /> : <MarkDialog {...act} say={say} close={() => setAct(null)} reload={reload} />)}
       {occ && <OccDialog text={occ} say={say} close={() => setOcc(null)} />}
     </section>
   );
@@ -373,34 +352,6 @@ function MarkDialog({ b, what, say, close, reload }) {
   );
 }
 
-const MODES = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['unit', 'Unit account']];
-function BillDialog({ b, say, close, reload }) {
-  const [f, setF] = useState({ amount: b.bill?.amount ?? '', status: b.bill?.status || 'paid', mode: b.bill?.mode || 'cash', note: b.bill?.note || '' });
-  const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const save = async (e) => {
-    e.preventDefault(); setBusy(true);
-    try { await call('bill', { id: b.id, ...f }); say('Bill saved.'); close(); reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
-  };
-  return (
-    <Dialog title={`Bill: ${b.who}`} onClose={close}>
-      <form className="bk-form plain" onSubmit={save}>
-        <label className="field">Amount (₹)<input inputMode="numeric" required value={f.amount} onChange={set('amount')} maxLength={7} placeholder="2400" /></label>
-        <div className="bk-seg" role="radiogroup" aria-label="Paid">
-          {[['paid', 'Paid'], ['unpaid', 'Not paid']].map(([v, l]) => <label key={v} className={f.status === v ? 'on' : ''}><input type="radio" name="st" checked={f.status === v} onChange={() => setF((x) => ({ ...x, status: v }))} />{l}</label>)}
-        </div>
-        {f.status === 'paid' && (
-          <div className="bk-seg" role="radiogroup" aria-label="How">
-            {MODES.map(([v, l]) => <label key={v} className={f.mode === v ? 'on' : ''}><input type="radio" name="md" checked={f.mode === v} onChange={() => setF((x) => ({ ...x, mode: v }))} />{l}</label>)}
-          </div>
-        )}
-        <label className="field">Note<input value={f.note} onChange={set('note')} maxLength={120} /></label>
-        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save bill'}</button>
-      </form>
-    </Dialog>
-  );
-}
-
 function OccDialog({ text, say, close }) {
   const copy = async () => { try { await navigator.clipboard.writeText(text); say('Copied. Paste it in the WhatsApp group.'); } catch { say('Select the text and copy it.', true); } };
   return (
@@ -412,7 +363,7 @@ function OccDialog({ text, say, close }) {
 }
 
 // ---------------------------------------------------------------- history (approvers)
-const ACTION = { 'people.add': 'Person added', 'people.edit': 'Person changed', 'people.remove': 'Person removed', 'people.approve': 'Access given', 'people.refuse': 'Access refused', 'people.ask': 'Asked for access', 'mess.arrived': 'Arrived', 'mess.departed': 'Left', 'mess.bill': 'Bill', 'mess.occupancy': 'Occupancy sent', 'room.request': 'Asked', 'room.book': 'Booked', 'room.approve': 'Approved', 'room.reject': 'Declined', 'room.cancel': 'Cancelled', 'room.move': 'Moved', 'room.update': 'Changed', 'room.restore': 'Restored', 'room.add': 'Room added', 'room.edit': 'Room changed' };
+const ACTION = { 'people.add': 'Person added', 'people.edit': 'Person changed', 'people.remove': 'Person removed', 'people.approve': 'Access given', 'people.refuse': 'Access refused', 'people.ask': 'Asked for access', 'mess.arrived': 'Arrived', 'mess.departed': 'Left', 'mess.bill': 'Bill', 'mess.rates': 'Mess rates', 'mess.occupancy': 'Occupancy sent', 'room.request': 'Asked', 'room.book': 'Booked', 'room.approve': 'Approved', 'room.reject': 'Declined', 'room.cancel': 'Cancelled', 'room.move': 'Moved', 'room.update': 'Changed', 'room.restore': 'Restored', 'room.add': 'Room added', 'room.edit': 'Room changed' };
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 function History({ say, reload }) {
   const [rows, setRows] = useState(null);
@@ -947,6 +898,7 @@ function UnitSettings({ d, say, reload }) {
       </div>
       {d.bandFees && <BandFees f0={d.bandFees} say={say} reload={reload} />}
       {d.bandAccount && <BandAccount a0={d.bandAccount} say={say} reload={reload} />}
+      {d.messRates && <MessRates r0={d.messRates} rooms={d.rooms} say={say} reload={reload} />}
       {d.can.domains && <OwnAddress say={say} />}
     </section>
   );

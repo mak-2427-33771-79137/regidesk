@@ -9,6 +9,8 @@ import { askPay, saveBandAccount } from '../../../lib/bandlink.js';
 import { unitDomains, addDomain, checkDomain, makePrimary, removeDomain } from '../../../lib/domains.js';
 import { bandPays, markPay, settlePay, setNoCharge, saveBandFees } from '../../../lib/bandpay.js';
 import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
+import { saveMessRates, guestBill, saveGuestBill, monthGuests } from '../../../lib/messbill.js';
+import { monthOfficers, generateOfficerBills, officerBill, saveOfficerBill, sendOfficerBills, myMessBills } from '../../../lib/messofficer.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
 import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo, mark, bill, occupancy } from '../../../lib/booking.js';
 
@@ -53,10 +55,20 @@ const ACTIONS = {
   'domain.check': checkDomain,
   'domain.primary': makePrimary,
   'domain.remove': removeDomain,
+  'mess.rates': saveMessRates,
+  'mess.guests': monthGuests,
+  'mess.guest': guestBill,
+  'mess.guest.save': saveGuestBill,
+  'mess.officers': monthOfficers,
+  'mess.officers.make': generateOfficerBills,
+  'mess.officers.send': sendOfficerBills,
+  'mess.officer': officerBill,
+  'mess.officer.save': saveOfficerBill,
+  'mess.mine': myMessBills,
 };
 
 // guest-room actions: refused while the Guest rooms module is off for the unit
-const ROOM_ACTIONS = new Set(['fit', 'request', 'decide', 'cancel', 'room.save', 'move', 'update', 'undo', 'mark', 'bill', 'occupancy', 'wa.send', 'wa.settings']);
+const ROOM_ACTIONS = new Set(['fit', 'request', 'decide', 'cancel', 'room.save', 'move', 'update', 'undo', 'mark', 'bill', 'occupancy', 'wa.send', 'wa.settings', 'mess.guests', 'mess.guest', 'mess.guest.save']);
 
 export async function POST(req) {
   return answer('booking', async () => {
