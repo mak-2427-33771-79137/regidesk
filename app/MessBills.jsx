@@ -34,6 +34,7 @@ export default function MessBills({ d, unitName, say }) {
           <b>{monthName(month)}</b>
           <button className="ghost sm" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
         </div>
+        <a className="ghost sm mb-xl" href={`/api/mess/export?month=${month}`} download>Download Excel</a>
       </div>
       <div className="mb-seg" role="tablist">
         <button role="tab" aria-selected={view === 'officers'} className={view === 'officers' ? 'on' : ''} onClick={() => setView('officers')}>Officers{count.officers != null ? ` · ${count.officers}` : ''}</button>
@@ -190,6 +191,7 @@ export function GuestBillDialog({ id, unitName, say, close, done }) {
           <div className="mb-send">
             {b.mobile && <a className="ghost mb-btn" href={`https://wa.me/91${b.mobile}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>}
             <a className="ghost mb-btn" href={`/bill/guest/${b.id}`} target="_blank" rel="noreferrer">Print or save PDF</a>
+            <a className="ghost mb-btn" href={`/api/mess/export?guest=${b.id}`} download>Download Excel</a>
           </div>
         )}
         {b.saved && b.rate === 0 && <p className="muted mb-small">This room has no rent set. The CO, 2IC or Super Admin sets it in Settings › Mess rates; then save again with “Use today’s rates”.</p>}
@@ -360,6 +362,7 @@ export function OfficerBillDialog({ id, unitName, say, close, done }) {
           <div className="mb-send">
             {b.mobile && <a className="ghost mb-btn" href={`https://wa.me/91${b.mobile}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noreferrer" onClick={() => { if (b.status === 'draft') save({ status: 'sent' }, 'Marked sent.'); }}>Send on WhatsApp</a>}
             <a className="ghost mb-btn" href={`/bill/officer/${b.id}`} target="_blank" rel="noreferrer">Print or save PDF</a>
+            <a className="ghost mb-btn" href={`/api/mess/export?officer=${b.id}`} download>Download Excel</a>
           </div>
         )}
       </div>
