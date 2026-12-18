@@ -568,7 +568,7 @@ function Decide({ b, mode, say, close, reload }) {
 }
 
 // ---------------------------------------------------------------- people (CO, 2IC, Super Admin)
-const ROLE_OPTS = [['officer', 'Officer'], ['approver', 'Approver'], ['mess', 'Mess staff'], ['viewer', 'View only'], ['jazz', 'Jazz Band staff'], ['pipe', 'Pipe Band staff'], ['bandnco', 'Band NCO']];
+const ROLE_OPTS = [['officer', 'Officer'], ['approver', 'Approver'], ['mess', 'Mess staff'], ['viewer', 'View only'], ['jazz', 'Jazz Band staff'], ['pipe', 'Pipe Band staff'], ['bandnco', 'Band NCO'], ['pri', 'PRI clerk']];
 const KIND_OPTS = [['other', 'Approver'], ['2ic', '2IC'], ['co', 'CO'], ['super', 'Super Admin']];
 const roleName = (p) => (p.role === 'approver' ? (KIND_OPTS.find(([k]) => k === p.kind)?.[1] || 'Approver') : ROLE_OPTS.find(([k]) => k === p.role)?.[1] || p.role);
 function People({ say, reload }) {
@@ -775,6 +775,12 @@ function Bands({ d, say }) {
               <ul className="bk-list">{b.waiting.map((x) => <BandRow key={x.id} x={x} onOpen={setOpen} />)}</ul>
             </>
           )}
+          {b.dues.length > 0 && (
+            <>
+              <h3 className="bk-sub">Payments due · {b.dues.length}</h3>
+              <ul className="bk-list">{b.dues.map((x) => <BandRow key={x.id} x={x} onOpen={setOpen} showDay />)}</ul>
+            </>
+          )}
           {b.hours.length > 0 && (
             <>
               <h3 className="bk-sub">Hours played</h3>
@@ -796,7 +802,7 @@ function Bands({ d, say }) {
           )}
         </>
       )}
-      {open && <BandDialog x={open} can={b.can} say={say} close={() => setOpen(null)} edit={() => { setForm({ ...open, tbc: open.timeTbc }); setOpen(null); }} done={() => { setOpen(null); load(); }} />}
+      {open && <BandDialog x={open} can={b.can} say={say} close={() => setOpen(null)} edit={() => { setForm({ ...open, tbc: open.timeTbc }); setOpen(null); }} done={() => { setOpen(null); load(); }} changed={load} />}
       {hours && <HoursDialog x={hours} say={say} close={() => setHours(null)} done={() => { setHours(null); load(); }} />}
       {form && <BandForm f0={form} bands={b.bands} can={b.can} today={d.today} say={say} close={() => setForm(null)} done={() => { setForm(null); load(); }} />}
     </section>
@@ -808,12 +814,12 @@ function BandRow({ x, onOpen, showDay }) {
     <li><button onClick={() => onOpen(x)}>
       <span className="bk-band-row"><span className={`bk-band-dot ${x.band}`} aria-hidden="true" />
         <span><b>{x.occasion}</b> · {x.bandName}<small>{showDay ? `${bandDay(x.day)} · ` : ''}{x.play}{x.venue ? ` · ${x.venue}` : ''}{x.missing.length ? ` · missing ${x.missing.join(', ')}` : ''}</small></span></span>
-      <span className={`bk-chip ${x.status}`}>{BAND_STATUS[x.status] || x.status}</span>
+      {x.money && x.status === 'confirmed' ? <span className={`bk-chip bk-pay-${x.money.state}`}>{moneyChip(x.money)}</span> : <span className={`bk-chip ${x.status}`}>{BAND_STATUS[x.status] || x.status}</span>}
     </button></li>
   );
 }
 
-function BandDialog({ x, can, say, close, edit, done }) {
+function BandDialog({ x, can, say, close, edit, done, changed }) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const [mode, setMode] = useState(null); // 'reject' | 'cancel' | 'force'
@@ -839,6 +845,7 @@ function BandDialog({ x, can, say, close, edit, done }) {
         {x.reason && <><dt>Reason</dt><dd>{x.reason}</dd></>}
         {x.missing.length > 0 && <><dt>Missing</dt><dd className="bk-warn">{x.missing.join(', ')}</dd></>}
       </dl>
+      {x.money && <BandMoney x={x} say={say} changed={changed} />}
       {can.approve && x.status === 'requested' && mode !== 'reject' && mode !== 'cancel' && (
         <div className="bk-actions">
           <button className="primary" disabled={busy} onClick={() => run('band.decide', { decision: 'approve', force: mode === 'force' }, 'Approved.')}>{mode === 'force' ? 'Approve anyway' : 'Approve'}</button>
@@ -938,6 +945,7 @@ function UnitSettings({ d, say, reload }) {
           </label>
         ))}
       </div>
+      {d.bandFees && <BandFees f0={d.bandFees} say={say} reload={reload} />}
     </section>
   );
 }
@@ -983,5 +991,138 @@ function HoursDialog({ x, say, close, done }) {
       <p className="muted bk-small">{p.locked ? 'Locked. Only the CO or the Super Admin can change these now.' : `Can be entered or corrected until ${lock}.`}</p>
       {p.canEnter && <button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save hours played'}</button>}
     </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- band fees and payments
+const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+const moneyChip = (m) => ({ nocharge: 'No charge', unknown: 'Fee not set', paid: 'Paid', over: `${inr(m.over)} to return`, advance: `Advance ${inr(m.advance)} due`, balance: `Balance ${inr(m.balance)}` }[m.state]);
+const PAY_KINDS = [['advance', 'Advance'], ['balance', 'Balance'], ['full', 'Full amount'], ['refund', 'Refund']];
+const PAY_MODES = [['upi', 'UPI'], ['bank', 'Bank transfer'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['dd', 'DD']];
+const PAY_STATUS = { received: '', pending: 'To clear', bounced: 'Bounced', removed: 'Removed' };
+
+function BandMoney({ x, say, changed }) {
+  const [p, setP] = useState(null);
+  const [form, setForm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(null); // { kind: 'remove' | 'nocharge', id }
+  const [text, setText] = useState('');
+  const load = useCallback(async () => { try { setP(await call('band.pays', { id: x.id })); } catch (e) { say(e.message, true); } }, [x.id, say]);
+  useEffect(() => { load(); }, [load]);
+  const after = async (r, ok) => { say(ok); setAsk(null); setText(''); await load(); changed?.(); return r; };
+  const settle = async (payId, outcome, reason) => {
+    setBusy(true);
+    try { await after(await call('band.pay.settle', { payId, outcome, reason }), { cleared: 'Marked cleared.', bounced: 'Marked bounced.', remove: 'Payment removed.' }[outcome]); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  const noCharge = async (on) => {
+    setBusy(true);
+    try { await after(await call('band.nocharge', { id: x.id, on, note: text }), on ? 'Marked No charge.' : 'Charged again.'); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  const m = p?.money || x.money;
+  return (
+    <div className="bk-money">
+      <div className="bk-money-head"><h4>Payment</h4><span className={`bk-chip bk-pay-${m.state}`}>{moneyChip(m)}</span></div>
+      {m.state === 'unknown' ? <p className="muted bk-small">Set Serving or Retired on the booking (Change) to work out the fee.</p> : !m.nocharge && (
+        <dl className="bk-dl bk-money-dl">
+          <dt>Fee</dt><dd>{m.perDay.length > 1 ? `${m.perDay.length} days · ` : ''}{m.perDay.map((d) => `${d.hours} h${d.entered ? '' : '*'}`).join(', ')} · <b>{inr(m.total)}</b>{!m.complete && <small className="muted"> *hours not entered yet: {m.included} h counted</small>}</dd>
+          <dt>Advance</dt><dd>{m.advPaid ? `${inr(m.advPaid)} received` : `${inr(m.advance)} due`}</dd>
+          {m.balPaid > 0 && <><dt>Balance paid</dt><dd>{inr(m.balPaid)}</dd></>}
+          {m.refund > 0 && <><dt>Refunded</dt><dd>{inr(m.refund)}</dd></>}
+          <dt>{m.over ? 'To return' : 'Balance'}</dt><dd><b>{inr(m.over || m.balance)}</b></dd>
+        </dl>
+      )}
+      {m.nocharge && <p className="muted bk-small">No charge: {x.nocharge}</p>}
+      {p?.marks.length > 0 && (
+        <ul className="bk-marks">
+          {p.marks.map((k) => (
+            <li key={k.id} className={k.status}>
+              <div><b>{k.kindName} {inr(k.amount)}</b> · {k.modeName}{k.ref ? ` ${k.ref}` : ''}{k.bank ? ` (${k.bank})` : ''}{k.receivedBy ? ` · to ${k.receivedBy}` : ''}
+                {PAY_STATUS[k.status] && <span className={`bk-chip ${k.status === 'pending' ? 'requested' : 'cancelled'}`}>{PAY_STATUS[k.status]}</span>}
+                <small>{short(k.day)} · by {k.by}{k.note ? ` · ${k.note}` : ''}</small></div>
+              {p.can.mark && k.status === 'pending' && <span className="bk-row-btns"><button className="ghost sm" disabled={busy} onClick={() => settle(k.id, 'cleared')}>Cleared</button><button className="ghost sm danger" disabled={busy} onClick={() => settle(k.id, 'bounced')}>Bounced</button></span>}
+              {p.can.mark && ['received', 'pending'].includes(k.status) && ask?.id !== k.id && <button className="bk-link" onClick={() => { setAsk({ kind: 'remove', id: k.id }); setText(''); }}>Remove</button>}
+              {ask?.kind === 'remove' && ask.id === k.id && (
+                <div className="bk-actions"><label className="field">Why remove it<input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} autoFocus /></label>
+                  <button className="ghost sm danger" disabled={busy || !text.trim()} onClick={() => settle(k.id, 'remove', text)}>Remove payment</button></div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="bk-row-btns">
+        {p?.can.mark && <button className="primary sm" onClick={() => setForm(true)}>Mark a payment</button>}
+        {p?.can.nocharge && !ask && (m.nocharge ? <button className="ghost sm" disabled={busy} onClick={() => noCharge(false)}>Charge again</button> : <button className="ghost sm" onClick={() => { setAsk({ kind: 'nocharge' }); setText(''); }}>No charge</button>)}
+      </div>
+      {ask?.kind === 'nocharge' && (
+        <div className="bk-actions"><label className="field">Reason for No charge<input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} autoFocus /></label>
+          <button className="ghost sm" disabled={busy || !text.trim()} onClick={() => noCharge(true)}>Make it No charge</button></div>
+      )}
+      {form && <PayForm x={x} m={m} say={say} close={() => setForm(false)} done={async (r) => { setForm(false); say(`Saved: ${r.after}.`); await load(); changed?.(); }} />}
+    </div>
+  );
+}
+
+function PayForm({ x, m, say, close, done }) {
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const kind0 = m.advPaid ? 'balance' : 'advance';
+  const [f, setF] = useState({ kind: kind0, mode: 'upi', amount: String(kind0 === 'advance' ? m.advance : m.balance || ''), day: today, ref: '', bank: '', receivedBy: '', receipt: '', note: '', cleared: false, dupOk: false });
+  const [busy, setBusy] = useState(false);
+  const [dup, setDup] = useState(false);
+  const set = (key) => (e) => setF((y) => ({ ...y, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const pick = (key, v) => setF((y) => ({ ...y, [key]: v, ...(key === 'kind' ? { amount: String(v === 'advance' ? m.advance : v === 'full' ? m.total - m.paid : v === 'balance' ? m.balance : m.over || '') } : {}) }));
+  const paper = f.mode === 'cheque' || f.mode === 'dd';
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try { done(await call('band.pay', { id: x.id, ...f })); } catch (err) { if (/different payment/.test(err.message)) setDup(true); say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={`Mark a payment · ${x.occasion}`} onClose={close}>
+      <form className="bk-form" onSubmit={save}>
+        <div className="bk-seg" role="radiogroup" aria-label="What is paid">{PAY_KINDS.map(([v, l]) => <label key={v} className={f.kind === v ? 'on' : ''}><input type="radio" name="kind" checked={f.kind === v} onChange={() => pick('kind', v)} />{l}</label>)}</div>
+        <div className="bk-seg" role="radiogroup" aria-label="How">{PAY_MODES.map(([v, l]) => <label key={v} className={f.mode === v ? 'on' : ''}><input type="radio" name="mode" checked={f.mode === v} onChange={() => pick('mode', v)} />{l}</label>)}</div>
+        <div className="bk-grid">
+          <label className="field">Amount (₹)<input inputMode="numeric" required value={f.amount} onChange={set('amount')} /></label>
+          <label className="field">{paper ? `${f.mode === 'dd' ? 'DD' : 'Cheque'} date` : 'Day received'}<input type="date" required value={f.day} max={paper ? undefined : today} onChange={set('day')} /></label>
+        </div>
+        {(f.mode === 'upi' || f.mode === 'bank') && <label className="field">UTR / reference number<input required value={f.ref} maxLength={60} onChange={set('ref')} /></label>}
+        {paper && (
+          <div className="bk-grid">
+            <label className="field">{f.mode === 'dd' ? 'DD' : 'Cheque'} number<input inputMode="numeric" required value={f.ref} maxLength={10} onChange={set('ref')} /></label>
+            <label className="field">Bank<input required value={f.bank} maxLength={60} onChange={set('bank')} /></label>
+          </div>
+        )}
+        {f.mode === 'cash' && <label className="field">Received by<input required value={f.receivedBy} maxLength={120} onChange={set('receivedBy')} /></label>}
+        {paper && <label className="bk-check"><input type="checkbox" checked={f.cleared} onChange={set('cleared')} /> Already cleared (counts now)</label>}
+        <div className="bk-grid">
+          <label className="field">Receipt no.<input value={f.receipt} maxLength={40} onChange={set('receipt')} placeholder="Optional" /></label>
+          <label className="field">Note<input value={f.note} maxLength={200} onChange={set('note')} placeholder="Optional" /></label>
+        </div>
+        {dup && <label className="bk-check bk-warn"><input type="checkbox" checked={f.dupOk} onChange={set('dupOk')} /> It is a different payment</label>}
+        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save payment'}</button>
+      </form>
+    </Dialog>
+  );
+}
+
+const FEE_FIELDS = [['jazzServing', 'Jazz Band · serving'], ['jazzRetired', 'Jazz Band · retired'], ['pipeServing', 'Pipe Band · serving'], ['pipeRetired', 'Pipe Band · retired'], ['jazzAdvance', 'Jazz Band advance'], ['pipeAdvance', 'Pipe Band advance'], ['extra', 'Each hour more']];
+function BandFees({ f0, say, reload }) {
+  const [f, setF] = useState(() => Object.fromEntries(Object.entries(f0).map(([k2, v]) => [k2, String(v)])));
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try { await call('band.fees', f); say('Band fees saved.'); await reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <form className="bk-wa bk-mods bk-fees" onSubmit={save}>
+      <h3>Band fees</h3>
+      <p className="muted">The full fee covers the hours included for each day played. Each hour more is charged on top.</p>
+      <div className="bk-fee-grid">
+        {FEE_FIELDS.map(([key, l]) => <label key={key} className="field">{l} (₹)<input inputMode="numeric" value={f[key]} onChange={(e) => setF((y) => ({ ...y, [key]: e.target.value }))} /></label>)}
+        <label className="field">Hours included<input inputMode="numeric" value={f.hours} onChange={(e) => setF((y) => ({ ...y, hours: e.target.value }))} /></label>
+      </div>
+      <button className="primary sm" disabled={busy}>{busy ? 'Saving…' : 'Save band fees'}</button>
+    </form>
   );
 }

@@ -5,6 +5,7 @@ import { readSessionCookie } from '../../../lib/session.js';
 import { UserError } from '../../../lib/util.js';
 import { bandData, requestBand, decideBand, cancelBand, updateBand, enterHours } from '../../../lib/bands.js';
 import { setUnitModule, needModule } from '../../../lib/modules.js';
+import { bandPays, markPay, settlePay, setNoCharge, saveBandFees } from '../../../lib/bandpay.js';
 import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
 import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo, mark, bill, occupancy } from '../../../lib/booking.js';
@@ -38,6 +39,11 @@ const ACTIONS = {
   'band.update': updateBand,
   'module.set': setUnitModule,
   'band.hours': enterHours,
+  'band.pays': bandPays,
+  'band.pay': markPay,
+  'band.pay.settle': settlePay,
+  'band.nocharge': setNoCharge,
+  'band.fees': saveBandFees,
 };
 
 // guest-room actions: refused while the Guest rooms module is off for the unit

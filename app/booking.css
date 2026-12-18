@@ -149,8 +149,28 @@
 .bk-hour { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid #E1E2DA; border-radius: 16px; font-weight: 600; }
 .bk-hour.wait { opacity: .55; }
 .bk-hour small { width: 100%; color: var(--muted); font-weight: 500; }
-.bk-steps { display: flex; gap: 6px; }
+.bk-steps { display: flex; flex-wrap: wrap; gap: 6px; }
 .bk-steps button, .bk-steps input { width: 42px; height: 42px; border-radius: 12px; border: 1px solid #D6D9CF; background: #fff; font: inherit; font-weight: 700; cursor: pointer; text-align: center; transition: background .15s, transform .15s; }
 .bk-steps button.on { background: var(--ink); color: #fff; border-color: var(--ink); transform: scale(1.06); }
 .bk-steps input { width: 52px; height: 42px !important; font-size: 15px !important; padding: 0 !important; -moz-appearance: textfield; }
 .bk-small { font-size: 13px; }
+
+/* band fees and payments */
+.bk-money { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #E1E2DA; }
+.bk-money-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bk-money-head h4 { margin: 0; font-size: 16px; }
+.bk-money-dl dd small { display: block; }
+.bk-chip.bk-pay-paid, .bk-chip.bk-pay-nocharge { background: #E3F1E8; color: #145A32; }
+.bk-chip.bk-pay-advance, .bk-chip.bk-pay-balance { background: #FFF3D1; color: #6B4E00; }
+.bk-chip.bk-pay-over { background: #FBE3E1; color: #8A1C12; }
+.bk-chip.bk-pay-unknown { background: #F0F0EC; color: #5F6B64; }
+.bk-marks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bk-marks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid #E1E2DA; border-radius: 12px; font-size: 14px; }
+.bk-marks li small { display: block; color: var(--muted); margin-top: 2px; }
+.bk-marks li .bk-chip { margin-left: 6px; font-size: 11px; padding: 2px 8px; }
+.bk-marks li.removed > div, .bk-marks li.bounced > div { text-decoration: line-through; opacity: .6; }
+.bk-marks .bk-actions { flex-basis: 100%; }
+.bk-link { background: none; border: 0; padding: 4px; color: #8A1C12; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.bk-fee-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.bk-fee-grid .field { font-size: 13px; }
+.bk-fees .primary.sm { align-self: flex-start; }
