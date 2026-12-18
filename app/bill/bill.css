@@ -1,0 +1,29 @@
+/* a bill laid out on A4, for printing or saving as PDF */
+.pb { min-height: 100vh; background: #EEF0EA; padding: 24px 16px 48px; }
+.pb-tools { max-width: 794px; margin: 0 auto 16px; display: flex; justify-content: space-between; align-items: center; }
+.pb-tools .primary.sm { height: 44px; padding: 0 20px; }
+.pb-page { max-width: 794px; margin: 0 auto; background: #fff; border-radius: 16px; padding: clamp(24px, 6vw, 56px) clamp(20px, 7vw, 64px); display: flex; flex-direction: column; gap: 22px; box-shadow: 0 10px 30px -18px rgba(19,32,26,.35); }
+.pb-kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: var(--green); }
+.pb-head h1 { margin: 4px 0; font-size: clamp(24px, 5vw, 30px); letter-spacing: -.6px; }
+.pb-sub { font-size: 14px; color: var(--muted); }
+.pb-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; background: #F6F7F3; border-radius: 14px; padding: 16px 18px; }
+.pb-facts div { display: flex; flex-direction: column; gap: 2px; }
+.pb-facts span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.pb-facts small { font-size: 13px; color: var(--muted); }
+.pb-table { width: 100%; border-collapse: collapse; }
+.pb-table td { padding: 9px 0; border-bottom: 1px solid #ECEDE7; font-size: 14px; }
+.pb-table td + td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pb-group td { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--muted); border-bottom: 1px solid var(--ink); padding-top: 16px; }
+.pb-total { display: flex; justify-content: space-between; align-items: center; background: #123524; color: #fff; border-radius: 14px; padding: 16px 22px; }
+.pb-total b { font-size: 28px; letter-spacing: -.5px; }
+.pb-paid { margin: 0; padding: 12px 16px; border-radius: 12px; background: #E3F1E8; color: #14532D; }
+.pb-note { margin: 0; padding: 14px 16px; border: 1px solid #E1E2DA; border-radius: 12px; color: var(--muted); }
+.pb-note b { color: var(--ink); }
+.pb-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); border-top: 1px solid #ECEDE7; padding-top: 14px; margin-top: 12px; }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  .pb { background: #fff; padding: 0; }
+  .pb-tools { display: none; }
+  .pb-page { box-shadow: none; border-radius: 0; padding: 0; max-width: none; }
+  .pb-total, .pb-facts, .pb-paid { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
