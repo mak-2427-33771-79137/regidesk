@@ -1,0 +1,359 @@
+'use client';
+// The signed-in booking screen: calendar, book a room, approvals, my bookings and (CO, 2IC, Super Admin) rooms.
+// In-page dialogs and toasts only: no alert(), confirm() or prompt().
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import './booking.css';
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
+const short = (day) => `${day.slice(8, 10)} ${MON[Number(day.slice(5, 7)) - 1]}`;
+const dow = (day) => DOW[new Date(`${day}T12:00:00Z`).getUTCDay()];
+const IST = 5.5 * 3600e3;
+/** Position in days from `from` (IST midnight) of an ISO time. */
+const dayPos = (iso, from) => (Date.parse(iso) + IST - Date.parse(`${from}T00:00:00Z`)) / 86400e3;
+const DAYS = 14;
+
+async function signOut() {
+  await fetch('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) });
+  window.location.replace('/login');
+}
+
+async function call(action, data = {}) {
+  const r = await fetch('/api/booking', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...data }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { window.location.href = '/login'; throw new Error(j.error); }
+  if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+  return j;
+}
+
+function Dialog({ title, children, onClose }) {
+  useEffect(() => {
+    const esc = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  // on document.body, so the page's animation never traps it under the header
+  return createPortal(
+    <div className="bk-veil" onClick={onClose}>
+      <div className="bk-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="bk-dialog-head"><h3>{title}</h3><button className="bk-x" onClick={onClose} aria-label="Close">×</button></div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+const STATUS = { confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Not approved', cancelled: 'Cancelled' };
+const Chip = ({ s }) => <span className={`bk-chip ${s}`}>{STATUS[s] || s}</span>;
+
+export default function BookingApp({ initial, unitName, user }) {
+  const [d, setD] = useState(initial);
+  const [tab, setTab] = useState('cal');
+  const [toast, setToast] = useState(null);
+  const [open, setOpen] = useState(null); // a booking shown in the dialog
+  const say = useCallback((t, bad = false) => { setToast({ t, bad, at: Date.now() }); }, []);
+  useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4200); return () => clearTimeout(id); }, [toast]);
+
+  const reload = useCallback(async (from = d.from) => {
+    try { setD(await call('data', { from, to: addDays(from, DAYS - 1) })); } catch (e) { say(e.message, true); }
+  }, [d.from, say]);
+
+  const tabs = [
+    ['cal', 'Calendar'],
+    d.can.book && ['book', 'Book a room'],
+    d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
+    ['mine', 'My bookings'],
+    d.can.command && ['rooms', 'Rooms'],
+  ].filter(Boolean);
+
+  return (
+    <div className="bk">
+      <header className="bk-top">
+        <div className="bk-id"><span className="bk-unit">{unitName}</span><span className="bk-who">{user}</span>
+          <button className="link bk-out" onClick={signOut}>Sign out</button></div>
+        <nav className="bk-tabs" role="tablist">
+          {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
+        </nav>
+      </header>
+      <main className="bk-main">
+        {tab === 'cal' && <Calendar d={d} reload={reload} onOpen={setOpen} goBook={() => setTab('book')} />}
+        {tab === 'book' && <Book d={d} say={say} done={async () => { await reload(); setTab(d.can.command ? 'cal' : 'mine'); }} />}
+        {tab === 'approve' && <Approvals d={d} say={say} reload={reload} />}
+        {tab === 'mine' && <List items={d.mine} empty="You have not asked for a room in the last month." onOpen={setOpen} />}
+        {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
+      </main>
+      {open && <BookingDialog b={open} d={d} say={say} close={() => setOpen(null)} reload={reload} />}
+      {toast && <div key={toast.at} className={`bk-toast${toast.bad ? ' bad' : ''}`} role="status">{toast.t}</div>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- calendar
+function Calendar({ d, reload, onOpen, goBook }) {
+  const days = useMemo(() => Array.from({ length: DAYS }, (_, i) => addDays(d.from, i)), [d.from]);
+  const any = d.bookings.filter((b) => !b.roomId);
+  if (!d.rooms.length) {
+    return <div className="bk-empty"><h2>No rooms yet</h2><p>{d.can.command ? 'Add your guest rooms under Rooms to start booking.' : 'Your CO or Super Admin has not added the guest rooms yet.'}</p></div>;
+  }
+  return (
+    <section>
+      <div className="bk-bar">
+        <h2>{short(d.from)} – {short(addDays(d.from, DAYS - 1))}</h2>
+        <div className="bk-nav">
+          <button className="ghost sm" onClick={() => reload(addDays(d.from, -7))} aria-label="Earlier week">‹</button>
+          <button className="ghost sm" onClick={() => reload(addDays(d.today, -1))}>Today</button>
+          <button className="ghost sm" onClick={() => reload(addDays(d.from, 7))} aria-label="Later week">›</button>
+          {d.can.book && <button className="primary sm" onClick={goBook}>Book a room</button>}
+        </div>
+      </div>
+      <div className="bk-cal" style={{ '--days': DAYS }}>
+        <div className="bk-row bk-head">
+          <div className="bk-room" />
+          {days.map((day) => <div key={day} className={`bk-day${day === d.today ? ' today' : ''}`}><b>{dow(day)}</b>{day.slice(8, 10)}</div>)}
+        </div>
+        {d.rooms.filter((r) => r.active).map((r) => (
+          <div key={r.id} className="bk-row">
+            <div className="bk-room"><b>{r.name}</b>{r.reserve && <small>Reserve</small>}</div>
+            <div className="bk-lane">
+              {days.map((day) => <span key={day} className={day === d.today ? 'today' : ''} />)}
+              {d.bookings.filter((b) => b.roomId === r.id && dayPos(b.start, d.from) < DAYS && dayPos(b.end, d.from) > 0).map((b) => {
+                const a = Math.max(0, dayPos(b.start, d.from)); const z = Math.min(DAYS, dayPos(b.end, d.from));
+                return (
+                  <button key={b.id} className={`bk-stay ${b.status} ${b.kind}`} style={{ left: `${(a / DAYS) * 100}%`, width: `${((z - a) / DAYS) * 100}%` }} onClick={() => onOpen(b)} title={`${b.who} · ${b.span}`}>
+                    {b.kind === 'block' ? `Blocked: ${b.name}` : b.who}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      {any.length > 0 && <><h3 className="bk-sub">Requests for any room</h3><List items={any} onOpen={onOpen} /></>}
+      <p className="bk-key"><i className="k confirmed" /> Confirmed <i className="k requested" /> Waiting for approval <i className="k block" /> Blocked</p>
+    </section>
+  );
+}
+
+function List({ items, empty, onOpen }) {
+  if (!items.length) return <p className="bk-none">{empty}</p>;
+  return (
+    <ul className="bk-list">
+      {items.map((b) => (
+        <li key={b.id}><button onClick={() => onOpen(b)}>
+          <span><b>{b.who}</b>{b.unit && ` · ${b.unit}`}<small>{b.room || 'Any room'} · {b.span}</small></span><Chip s={b.status} />
+        </button></li>
+      ))}
+    </ul>
+  );
+}
+
+function BookingDialog({ b, d, say, close, reload }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const own = b.askedById && d.mine.some((m) => m.id === b.id);
+  const mayCancel = (b.status === 'requested' && own) || (['requested', 'confirmed'].includes(b.status) && d.can.cancel);
+  const needReason = b.status === 'confirmed';
+  const go = async () => {
+    setBusy(true);
+    try { await call('cancel', { id: b.id, reason }); say('Booking cancelled.'); close(); reload(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={b.kind === 'block' ? `Blocked: ${b.name}` : b.who} onClose={close}>
+      <dl className="bk-dl">
+        <dt>Status</dt><dd><Chip s={b.status} /></dd>
+        <dt>Room</dt><dd>{b.room || 'Any room'}</dd>
+        <dt>Stay</dt><dd>{b.span}{!b.inKnown || !b.outKnown ? ' (times not given)' : ''}</dd>
+        {b.unit && <><dt>Unit</dt><dd>{b.unit}</dd></>}
+        <dt>Guests</dt><dd>{b.guests}</dd>
+        {b.mobile && <><dt>Mobile</dt><dd><a href={`tel:+91${b.mobile}`}>{b.mobile.slice(0, 5)} {b.mobile.slice(5)}</a></dd></>}
+        {b.special && <><dt>Notes</dt><dd>{b.special}</dd></>}
+        <dt>Asked by</dt><dd>{b.askedBy || '–'}</dd>
+        {b.decidedBy && <><dt>{b.status === 'rejected' ? 'Declined by' : 'Decided by'}</dt><dd>{b.decidedBy}</dd></>}
+        {b.reason && <><dt>Reason</dt><dd>{b.reason}</dd></>}
+      </dl>
+      {mayCancel && (
+        <div className="bk-actions">
+          {needReason && <label className="field">Reason for cancelling<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="The officer who asked sees this" /></label>}
+          <button className="ghost danger" disabled={busy || (needReason && !reason.trim())} onClick={go}>{busy ? 'Cancelling…' : b.status === 'requested' ? 'Withdraw request' : 'Cancel booking'}</button>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- book a room
+const blank = (today) => ({ inDay: today, inHm: '', outDay: addDays(today, 1), outHm: '', rank: '', name: '', unit: '', mobile: '', guests: 1, special: '', block: false });
+function Book({ d, say, done }) {
+  const [f, setF] = useState(() => blank(d.today));
+  const [fits, setFits] = useState(null);
+  const [roomId, setRoomId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => { const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF((x) => ({ ...x, [k]: v })); if (['inDay', 'inHm', 'outDay', 'outHm'].includes(k)) setFits(null); };
+  const check = async () => {
+    setBusy(true);
+    try { const r = await call('fit', f); setFits(r.rooms); setRoomId(d.can.command ? r.rooms.find((x) => x.state !== 'clash')?.roomId ?? null : null); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  const send = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await call('request', { ...f, roomId });
+      say(r.status === 'confirmed' ? 'Room booked.' : 'Request sent. You will see it here once an approver decides.');
+      setF(blank(d.today)); setFits(null); setRoomId(null); done();
+    } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <form className="bk-form" onSubmit={send}>
+      <h2>{d.can.command ? 'Book a room' : 'Ask for a room'}</h2>
+      <div className="bk-grid">
+        <label className="field">Arrival<input type="date" required value={f.inDay} min={addDays(d.today, -1)} onChange={set('inDay')} /></label>
+        <label className="field">Time (if known)<input type="time" value={f.inHm} onChange={set('inHm')} /></label>
+        <label className="field">Departure<input type="date" required value={f.outDay} min={f.inDay} onChange={set('outDay')} /></label>
+        <label className="field">Time (if known)<input type="time" value={f.outHm} onChange={set('outHm')} /></label>
+      </div>
+      <button type="button" className="ghost" onClick={check} disabled={busy}>Check which rooms are free</button>
+      {fits && (
+        <div className="bk-fits" role="radiogroup" aria-label="Room">
+          {!d.can.command && <label className={`bk-fit${roomId == null ? ' on' : ''}`}><input type="radio" name="room" checked={roomId == null} onChange={() => setRoomId(null)} /><span><b>Any room</b><small>The approver picks one</small></span></label>}
+          {fits.map((r) => (
+            <label key={r.roomId} className={`bk-fit ${r.state}${roomId === r.roomId ? ' on' : ''}`}>
+              <input type="radio" name="room" disabled={r.state === 'clash'} checked={roomId === r.roomId} onChange={() => setRoomId(r.roomId)} />
+              <span><b>{r.room}{r.reserve ? ' (Reserve)' : ''}</b><small>{r.why}</small></span>
+              <em>{r.state === 'free' ? 'Free' : r.state === 'tight' ? 'Tight' : 'Taken'}</em>
+            </label>
+          ))}
+        </div>
+      )}
+      {d.can.command && <label className="bk-check"><input type="checkbox" checked={f.block} onChange={set('block')} /> Block the room (no guest; e.g. repairs)</label>}
+      <div className="bk-grid">
+        {!f.block && <label className="field">Rank<input value={f.rank} onChange={set('rank')} maxLength={30} placeholder="Lt Col" /></label>}
+        <label className="field">{f.block ? 'What for' : 'Guest’s name'}<input required value={f.name} onChange={set('name')} maxLength={160} /></label>
+        {!f.block && <label className="field">Guest’s unit<input value={f.unit} onChange={set('unit')} maxLength={80} /></label>}
+        {!f.block && <label className="field">Guest’s mobile<input inputMode="numeric" value={f.mobile} onChange={set('mobile')} maxLength={14} placeholder="10 digits" /></label>}
+        {!f.block && <label className="field">Guests<input type="number" min={1} max={20} value={f.guests} onChange={set('guests')} /></label>}
+      </div>
+      <label className="field">Notes<input value={f.special} onChange={set('special')} maxLength={300} placeholder="Anything the mess should know" /></label>
+      <button className="primary" disabled={busy || (d.can.command && !roomId)}>{busy ? 'Sending…' : d.can.command ? 'Book it' : 'Send request'}</button>
+      {d.can.command && !roomId && <p className="muted small">Check which rooms are free and choose one.</p>}
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- approvals
+function Approvals({ d, say, reload }) {
+  const [act, setAct] = useState(null); // { b, mode: 'approve' | 'reject' }
+  if (!d.pending.length) return <div className="bk-empty"><h2>Nothing waiting</h2><p>New requests show up here.</p></div>;
+  return (
+    <section>
+      <h2>Waiting for approval</h2>
+      <ul className="bk-list">
+        {d.pending.map((b) => (
+          <li key={b.id} className="bk-req">
+            <span><b>{b.who}</b>{b.unit && ` · ${b.unit}`}<small>{b.room || 'Any room'} · {b.span} · asked by {b.askedBy}</small></span>
+            {b.mayDecide ? (
+              <span className="bk-btns">
+                <button className="ghost sm" onClick={() => setAct({ b, mode: 'reject' })}>Decline</button>
+                <button className="primary sm" onClick={() => setAct({ b, mode: 'approve' })}>Approve</button>
+              </span>
+            ) : <small className="muted">Reserve room: for the CO</small>}
+          </li>
+        ))}
+      </ul>
+      {act && <Decide {...act} say={say} close={() => setAct(null)} reload={reload} />}
+    </section>
+  );
+}
+
+function Decide({ b, mode, say, close, reload }) {
+  const [fits, setFits] = useState(null);
+  const [roomId, setRoomId] = useState(b.roomId);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (mode !== 'approve') return;
+    call('fit', { inDay: b.startDay, inHm: b.inHm, outDay: b.endDay, outHm: b.outHm, exceptId: b.id })
+      .then((r) => { setFits(r.rooms); if (!b.roomId) setRoomId(r.rooms.find((x) => x.state !== 'clash')?.roomId ?? null); })
+      .catch((e) => say(e.message, true));
+  }, [b, mode, say]);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await call('decide', mode === 'approve' ? { id: b.id, decision: 'approve', roomId } : { id: b.id, decision: 'reject', reason });
+      say(mode === 'approve' ? 'Approved.' : 'Declined. The officer sees your reason.');
+      close(); reload();
+    } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={`${mode === 'approve' ? 'Approve' : 'Decline'}: ${b.who}`} onClose={close}>
+      <p className="muted">{b.span} · {b.guests} guest{b.guests > 1 ? 's' : ''}{b.special ? ` · ${b.special}` : ''}</p>
+      {mode === 'approve' ? (
+        fits ? (
+          <div className="bk-fits" role="radiogroup" aria-label="Room to give">
+            {fits.map((r) => (
+              <label key={r.roomId} className={`bk-fit ${r.state}${roomId === r.roomId ? ' on' : ''}`}>
+                <input type="radio" name="room" disabled={r.state === 'clash'} checked={roomId === r.roomId} onChange={() => setRoomId(r.roomId)} />
+                <span><b>{r.room}{r.reserve ? ' (Reserve)' : ''}</b><small>{r.why}</small></span>
+                <em>{r.state === 'free' ? 'Free' : r.state === 'tight' ? 'Tight' : 'Taken'}</em>
+              </label>
+            ))}
+          </div>
+        ) : <p className="muted">Checking rooms…</p>
+      ) : (
+        <label className="field">Reason<input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="The officer sees this" /></label>
+      )}
+      <div className="bk-actions">
+        <button className="primary" disabled={busy || (mode === 'approve' ? !roomId : !reason.trim())} onClick={go}>{busy ? 'Saving…' : mode === 'approve' ? 'Approve' : 'Decline'}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- rooms (CO, 2IC, Super Admin)
+const newRoom = { name: '', grp: 'Main', note: '', reserve: false, defaultIn: '12:00', defaultOut: '10:00', active: true };
+function Rooms({ d, say, reload }) {
+  const [edit, setEdit] = useState(null);
+  return (
+    <section>
+      <div className="bk-bar"><h2>Guest rooms</h2><button className="primary sm" onClick={() => setEdit({ ...newRoom })}>Add a room</button></div>
+      {d.rooms.length ? (
+        <ul className="bk-list">
+          {d.rooms.map((r) => (
+            <li key={r.id}><button onClick={() => setEdit({ ...r })}>
+              <span><b>{r.name}</b>{r.reserve && ' · Reserve'}<small>{r.grp} · in {r.defaultIn.replace(':', '')}h, out {r.defaultOut.replace(':', '')}h{r.note ? ` · ${r.note}` : ''}</small></span>
+              {!r.active && <span className="bk-chip cancelled">Not in use</span>}
+            </button></li>
+          ))}
+        </ul>
+      ) : <p className="bk-none">No rooms yet. Add the first one.</p>}
+      {edit && <RoomDialog r={edit} say={say} close={() => setEdit(null)} reload={reload} />}
+    </section>
+  );
+}
+function RoomDialog({ r, say, close, reload }) {
+  const [f, setF] = useState(r);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await call('room.save', f); say('Room saved.'); close(); reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={r.id ? `Edit ${r.name}` : 'Add a room'} onClose={close}>
+      <form className="bk-form plain" onSubmit={save}>
+        <div className="bk-grid">
+          <label className="field">Name<input required autoFocus value={f.name} onChange={set('name')} maxLength={40} placeholder="Room 1" /></label>
+          <label className="field">Group<input value={f.grp} onChange={set('grp')} maxLength={20} /></label>
+          <label className="field">Usual check-in<input type="time" value={f.defaultIn} onChange={set('defaultIn')} /></label>
+          <label className="field">Usual check-out<input type="time" value={f.defaultOut} onChange={set('defaultOut')} /></label>
+        </div>
+        <label className="field">Note<input value={f.note} onChange={set('note')} maxLength={120} /></label>
+        <label className="bk-check"><input type="checkbox" checked={f.reserve} onChange={set('reserve')} /> Reserve room (only the CO and Super Admin give it)</label>
+        <label className="bk-check"><input type="checkbox" checked={f.active} onChange={set('active')} /> In use</label>
+        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save room'}</button>
+      </form>
+    </Dialog>
+  );
+}

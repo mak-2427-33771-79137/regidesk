@@ -1,0 +1,30 @@
+// Guest rooms for the unit at this address. POST { action, ...data } from the signed-in booking screen.
+import { sameOrigin, unitHere, answer } from '../../../lib/api.js';
+import { userFromToken } from '../../../lib/signin.js';
+import { readSessionCookie } from '../../../lib/session.js';
+import { UserError } from '../../../lib/util.js';
+import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom } from '../../../lib/booking.js';
+
+export const dynamic = 'force-dynamic';
+
+const ACTIONS = {
+  data: (unit, u, b) => bookingData(unit, u, b),
+  fit: async (unit, u, b) => { const st = stay(b, null); return { rooms: await whereCanStay(unit, st.start, st.end, Number(b.exceptId) || null) }; },
+  request: requestRoom,
+  decide,
+  cancel,
+  'room.save': saveRoom,
+};
+
+export async function POST(req) {
+  return answer('booking', async () => {
+    sameOrigin(req);
+    const unit = await unitHere();
+    const u = await userFromToken(unit, await readSessionCookie());
+    if (!u) throw new UserError('Please sign in again.', 401);
+    const b = await req.json().catch(() => ({}));
+    const fn = ACTIONS[b.action];
+    if (!fn) throw new UserError('Unknown action.');
+    return fn(unit, u, b);
+  });
+}
