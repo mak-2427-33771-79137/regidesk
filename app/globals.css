@@ -77,3 +77,13 @@ button:disabled { opacity: .55; cursor: default; }
 .stay dt { color: var(--muted); font-weight: 600; }
 .stay dd { margin: 0; font-weight: 700; text-align: right; }
 .guest .small { margin-top: 18px; font-size: 14px; }
+
+/* a band booking's payment page */
+.pay .pay-amt { font-size: 20px; }
+.pay .okline { color: #14532D; font-weight: 600; }
+.pay-to { display: flex; flex-direction: column; gap: 2px; margin-top: 18px; padding: 14px 16px; border-radius: 14px; border: 1px dashed #C9CEC2; font-size: 15px; line-height: 1.5; }
+.pay-to b { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.pay-up { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
+.pay-file { position: relative; display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 12px; border: 2px dashed #9FB8A8; border-radius: 16px; background: #F4F8F5; font-weight: 600; color: #0F6B47; text-align: center; cursor: pointer; }
+.pay-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pay-err { color: #8A1C12 !important; font-weight: 600; }
