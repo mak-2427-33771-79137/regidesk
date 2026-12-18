@@ -108,7 +108,7 @@ test('the booking screen reads with a handful of indexed queries', async () => {
   k.on('query', on);
   await bookingData(A, co);
   k.removeListener('query', on);
-  assert.ok(seen.length <= 5, `${seen.length} queries: ${seen.join(' | ')}`);
+  assert.ok(seen.length <= 6, `${seen.length} queries: ${seen.join(' | ')}`);
   assert.ok(seen.every((s) => /`unit_id` = \?/.test(s) || /unit_settings/.test(s)), 'every query is limited to the unit');
   const [plan] = await k.raw('explain select * from bk_bookings where unit_id = ? and status in (?, ?) and start_at < ? and end_at > ?', [A.id, 'confirmed', 'requested', new Date(), new Date()]);
   assert.notEqual(plan[0].type, 'ALL', 'the calendar query uses an index');

@@ -105,3 +105,6 @@
 .bk-seg label.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .bk-seg input { position: absolute; opacity: 0; pointer-events: none; }
 .bk-pre { margin: 0; white-space: pre-wrap; background: #F4F5F0; border-radius: 12px; padding: 14px; font: 14px/1.6 ui-monospace, Menlo, monospace; }
+.bk-fs { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bk-search { width: 100%; max-width: 360px; height: 42px; border: 1px solid #D6D9CF; border-radius: 999px; padding: 0 16px; font: inherit; margin-bottom: 10px; outline: none; }
+.bk-search:focus { border-color: var(--green); }

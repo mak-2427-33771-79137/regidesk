@@ -3,6 +3,7 @@ import { currentPlace } from '../../../lib/request.js';
 import { requestCode, verifyCode, endSession, userOut, userFromToken } from '../../../lib/signin.js';
 import { setSessionCookie, readSessionCookie, clearSessionCookie } from '../../../lib/session.js';
 import { UserError } from '../../../lib/util.js';
+import { requestAccess } from '../../../lib/people.js';
 
 export const dynamic = 'force-dynamic';
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -28,6 +29,7 @@ export async function POST(req) {
       await clearSessionCookie();
       return json({ ok: true });
     }
+    if (b.action === 'access') return json(await requestAccess(unit, b));
     if (b.action === 'me') return json({ user: userOut(await userFromToken(unit, await readSessionCookie())) });
     throw new UserError('Unknown action.');
   } catch (e) {

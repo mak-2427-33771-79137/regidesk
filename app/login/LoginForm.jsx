@@ -9,8 +9,8 @@ async function call(body) {
 }
 
 const STATE_TEXT = {
-  unknown: 'This number is not on the list for this unit. Ask your unit’s booking officer to add you.',
-  pending: 'Your request is waiting for the booking officer. You will get a WhatsApp when it is approved.',
+  unknown: 'This number is not on the list for this unit yet.',
+  pending: 'Your request is waiting for the CO or Super Admin. Sign in here once they have approved it.',
   not_open: 'This unit is still being set up. Only its Super Admins can sign in for now.',
 };
 
@@ -23,6 +23,8 @@ export default function LoginForm({ unitName, paused }) {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [wait, setWait] = useState(0);
+  const [askable, setAskable] = useState(false);
+  const [who, setWho] = useState({ rank: '', name: '' });
   const codeRef = useRef(null);
 
   useEffect(() => { if (step === 'code') codeRef.current?.focus(); }, [step]);
@@ -30,13 +32,24 @@ export default function LoginForm({ unitName, paused }) {
 
   const digits = mobile.replace(/\D/g, '').slice(-10);
   const ask = async (resend = false) => {
-    setError(''); setNote('');
+    setError(''); setNote(''); setAskable(false);
     if (digits.length !== 10) { setError('Enter your 10-digit mobile number.'); return; }
     setBusy(true);
     try {
       const r = await call({ action: 'code', mobile: digits, resend });
       if (r.state === 'sent') { setTo(r.to); setStep('code'); setWait(30); if (resend) setNote('A new code is on its way.'); }
-      else setNote(STATE_TEXT[r.state] || STATE_TEXT.unknown);
+      else { setNote(STATE_TEXT[r.state] || STATE_TEXT.unknown); setAskable(r.state === 'unknown'); }
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  const askAccess = async () => {
+    setError('');
+    if (!who.name.trim()) { setError('Enter your name.'); return; }
+    setBusy(true);
+    try {
+      const r = await call({ action: 'access', mobile: digits, ...who });
+      setAskable(false);
+      setNote(r.state === 'active' ? 'You are already on the list. Send the code again.' : STATE_TEXT.pending);
     } catch (e) { setError(e.message); }
     setBusy(false);
   };
@@ -79,6 +92,16 @@ export default function LoginForm({ unitName, paused }) {
       )}
       {error && <p className="banner bad" role="alert">{error}</p>}
       {note && <p className="banner" role="status">{note}</p>}
+      {askable && step === 'mobile' && (
+        <div className="ask rise">
+          <p className="muted">Ask {unitName} for access. The CO or Super Admin will approve it.</p>
+          <div className="ask-row">
+            <label className="field"><span>Rank</span><input value={who.rank} maxLength={30} placeholder="Capt" onChange={(e) => setWho((x) => ({ ...x, rank: e.target.value }))} /></label>
+            <label className="field"><span>Name</span><input value={who.name} maxLength={120} placeholder="Your name" onChange={(e) => setWho((x) => ({ ...x, name: e.target.value }))} /></label>
+          </div>
+          <button type="button" className="ghost" disabled={busy} onClick={askAccess}>Ask for access</button>
+        </div>
+      )}
       <button className="primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : step === 'mobile' ? 'Send code on WhatsApp' : 'Sign in'}</button>
       {step === 'code' && (
         <button type="button" className="ghost" disabled={busy || wait > 0} onClick={() => ask(true)}>{wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}</button>
