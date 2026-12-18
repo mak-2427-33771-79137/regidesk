@@ -1,0 +1,38 @@
+// Sign-in for the unit at this address: { action: 'code' | 'verify' | 'logout' | 'me', mobile, code, resend }
+import { currentPlace } from '../../../lib/request.js';
+import { requestCode, verifyCode, endSession, userOut, userFromToken } from '../../../lib/signin.js';
+import { setSessionCookie, readSessionCookie, clearSessionCookie } from '../../../lib/session.js';
+import { UserError } from '../../../lib/util.js';
+
+export const dynamic = 'force-dynamic';
+const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+
+export async function POST(req) {
+  try {
+    // only from this site's own pages
+    const origin = req.headers.get('origin');
+    const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
+    if (origin && new URL(origin).host !== host) throw new UserError('Not allowed.', 403);
+    const place = await currentPlace();
+    if (place.kind !== 'unit') throw new UserError('No unit uses this address.', 404);
+    const unit = place.unit;
+    const b = await req.json().catch(() => ({}));
+    if (b.action === 'code') return json(await requestCode(unit, b.mobile, { resend: !!b.resend }));
+    if (b.action === 'verify') {
+      const { user, token } = await verifyCode(unit, b.mobile, b.code, { device: req.headers.get('user-agent') });
+      await setSessionCookie(unit, token);
+      return json({ user: userOut(user) });
+    }
+    if (b.action === 'logout') {
+      await endSession(unit, await readSessionCookie());
+      await clearSessionCookie();
+      return json({ ok: true });
+    }
+    if (b.action === 'me') return json({ user: userOut(await userFromToken(unit, await readSessionCookie())) });
+    throw new UserError('Unknown action.');
+  } catch (e) {
+    if (e instanceof UserError) return json({ error: e.message }, e.status);
+    console.error('[regidesk] auth', e);
+    return json({ error: 'Something went wrong. Please try again.' }, 500);
+  }
+}

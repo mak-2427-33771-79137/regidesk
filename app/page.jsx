@@ -1,13 +1,15 @@
 // Placeholder home page: shows what this address points at. The landing page, sign-up and the
 // booking app replace it in later PRs.
 import { redirect, notFound } from 'next/navigation';
-import { currentPlace } from '../lib/request.js';
+import { currentVisit } from '../lib/session.js';
+import { fullName } from '../lib/util.js';
+import SignOut from './SignOut.jsx';
 import { platformDomain } from '../lib/platform.js';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
-  const place = await currentPlace();
+  const { place, user } = await currentVisit();
   if (place.kind === 'moved') redirect('https://' + place.to);
   if (place.kind === 'none') {
     // No unit here. Before a platform address is set, the bare app still shows the platform page.
@@ -20,7 +22,8 @@ export default async function Home() {
       <main className="wrap"><div className="card">
         <span className="tag">{paused ? 'Paused' : u.status === 'live' ? 'Live' : 'Setting up'}</span>
         <h1>{u.name}</h1>
-        <p>{paused ? 'Booking for this unit is paused. Please contact your unit.' : 'Forefirst Booking for this unit opens here soon.'}</p>
+        <p>{paused ? 'Booking for this unit is paused. Please contact your unit.' : user ? `Signed in as ${fullName(user)}. Booking screens arrive here next.` : 'Forefirst Booking for this unit opens here soon.'}</p>
+        {!paused && (user ? <SignOut /> : <a className="primary" href="/login" style={{ display: 'inline-flex', alignItems: 'center', padding: '0 22px', height: 48, marginTop: 18 }}>Sign in</a>)}
       </div></main>
     );
   }
