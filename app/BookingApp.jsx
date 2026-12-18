@@ -51,7 +51,7 @@ const Chip = ({ s }) => <span className={`bk-chip ${s}`}>{STATUS[s] || s}</span>
 
 export default function BookingApp({ initial, unitName, user }) {
   const [d, setD] = useState(initial);
-  const [tab, setTab] = useState('cal');
+  const [tab, setTab] = useState(initial.can.mess ? 'today' : 'cal');
   const [toast, setToast] = useState(null);
   const [open, setOpen] = useState(null); // a booking shown in the dialog
   const say = useCallback((t, bad = false) => { setToast({ t, bad, at: Date.now() }); }, []);
@@ -62,6 +62,7 @@ export default function BookingApp({ initial, unitName, user }) {
   }, [d.from, say]);
 
   const tabs = [
+    d.can.mess && ['today', 'Today'],
     ['cal', 'Calendar'],
     d.can.book && ['book', 'Book a room'],
     d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
@@ -80,6 +81,7 @@ export default function BookingApp({ initial, unitName, user }) {
         </nav>
       </header>
       <main className="bk-main">
+        {tab === 'today' && <Today d={d} say={say} reload={reload} onOpen={setOpen} />}
         {tab === 'cal' && <Calendar d={d} reload={reload} onOpen={setOpen} goBook={() => setTab('book')} />}
         {tab === 'book' && <Book d={d} say={say} done={async () => { await reload(); setTab(d.can.command ? 'cal' : 'mine'); }} />}
         {tab === 'approve' && <Approvals d={d} say={say} reload={reload} />}
@@ -179,6 +181,9 @@ function BookingDialog({ b, d, say, close, reload }) {
         <dt>Asked by</dt><dd>{b.askedBy || '–'}</dd>
         {b.decidedBy && <><dt>{b.status === 'rejected' ? 'Declined by' : 'Decided by'}</dt><dd>{b.decidedBy}</dd></>}
         {b.reason && <><dt>Reason</dt><dd>{b.reason}</dd></>}
+        {b.arrived && <><dt>Arrived</dt><dd>{hh(b.arrived)} on {short(istD(b.arrived))}{b.arrivedBy ? ` · ${b.arrivedBy}` : ''}</dd></>}
+        {b.departed && <><dt>Left</dt><dd>{hh(b.departed)}{b.departedBy ? ` · ${b.departedBy}` : ''}</dd></>}
+        {b.bill && <><dt>Bill</dt><dd>{rupees(b.bill.amount)} · {b.bill.status === 'paid' ? `paid (${b.bill.mode})` : 'not paid'}</dd></>}
         {b.changedBy && <><dt>Last change</dt><dd>{b.changedWhat} by {b.changedBy}</dd></>}
         {b.overlap && <><dt>Overlap</dt><dd className="bk-warn">{b.overlap}</dd></>}
       </dl>
@@ -269,8 +274,114 @@ function EditDialog({ b, say, close, reload }) {
   );
 }
 
+// ---------------------------------------------------------------- today (mess staff and approvers)
+const hh = (iso) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '') + 'h';
+const istD = (iso) => new Date(Date.parse(iso) + IST).toISOString().slice(0, 10);
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+function Today({ d, say, reload, onOpen }) {
+  const [act, setAct] = useState(null); // { b, what: 'arrived' | 'departed' | 'bill' }
+  const [occ, setOcc] = useState(null);
+  useEffect(() => { if (d.from !== addDays(d.today, -1)) reload(addDays(d.today, -1)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = Date.now();
+  const guests = d.bookings.filter((b) => b.status === 'confirmed' && b.kind === 'guest');
+  const arriving = guests.filter((b) => !b.arrived && b.startDay <= d.today && Date.parse(b.end) > now);
+  const inHouse = guests.filter((b) => b.arrived && !b.departed && b.endDay > d.today);
+  const leaving = guests.filter((b) => b.arrived && !b.departed && b.endDay <= d.today);
+  const left = guests.filter((b) => b.departed && istD(b.departed) >= addDays(d.today, -1) && (!b.bill || b.bill.status !== 'paid'));
+  const sendOcc = async () => { try { setOcc((await call('occupancy')).text); } catch (e) { say(e.message, true); } };
+  const Card = ({ b, children, late }) => (
+    <li className="bk-req">
+      <button className="link bk-who-btn" onClick={() => onOpen(b)}><b>{b.who}</b>{b.unit && ` · ${b.unit}`}
+        <small className={late ? 'bk-warn' : ''}>{b.room} · {b.span}{b.arrived ? ` · arrived ${hh(b.arrived)}` : ''}{b.departed ? ` · left ${hh(b.departed)}` : ''}{b.bill ? ` · bill ${rupees(b.bill.amount)} ${b.bill.status === 'paid' ? 'paid' : 'not paid'}` : ''}</small></button>
+      <span className="bk-btns">{children}</span>
+    </li>
+  );
+  const Section = ({ title, items, empty, render }) => (
+    <><h3 className="bk-sub">{title} <span className="muted">· {items.length}</span></h3>
+      {items.length ? <ul className="bk-list">{items.map(render)}</ul> : <p className="bk-none">{empty}</p>}</>
+  );
+  return (
+    <section>
+      <div className="bk-bar"><h2>Today, {short(d.today)}</h2><button className="ghost sm" onClick={sendOcc}>Tonight’s occupancy</button></div>
+      <Section title="Arriving" items={arriving} empty="Nobody else is due today." render={(b) => (
+        <Card key={b.id} b={b} late={b.inKnown && Date.parse(b.start) < now - 15 * 60e3}><button className="primary sm" onClick={() => setAct({ b, what: 'arrived' })}>Arrived</button></Card>)} />
+      <Section title="Leaving today" items={leaving} empty="Nobody is due to leave today." render={(b) => (
+        <Card key={b.id} b={b} late={b.outKnown && Date.parse(b.end) < now - 15 * 60e3}>
+          <button className="ghost sm" onClick={() => setAct({ b, what: 'bill' })}>Bill</button>
+          <button className="primary sm" onClick={() => setAct({ b, what: 'departed' })}>Left</button></Card>)} />
+      <Section title="In the rooms" items={inHouse} empty="No guests in the rooms." render={(b) => (
+        <Card key={b.id} b={b}><button className="ghost sm" onClick={() => setAct({ b, what: 'bill' })}>Bill</button>
+          <button className="ghost sm" onClick={() => setAct({ b, what: 'departed' })}>Left early</button></Card>)} />
+      {left.length > 0 && <Section title="Left, bill not paid" items={left} render={(b) => (
+        <Card key={b.id} b={b}><button className="ghost sm" onClick={() => setAct({ b, what: 'bill' })}>Bill</button></Card>)} />}
+      {act && (act.what === 'bill' ? <BillDialog {...act} say={say} close={() => setAct(null)} reload={reload} /> : <MarkDialog {...act} say={say} close={() => setAct(null)} reload={reload} />)}
+      {occ && <OccDialog text={occ} say={say} close={() => setOcc(null)} />}
+    </section>
+  );
+}
+
+function MarkDialog({ b, what, say, close, reload }) {
+  const [later, setLater] = useState(false);
+  const [at, setAt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await call('mark', { id: b.id, what, ...(later && at ? { at: `${at}:00+05:30` } : {}) });
+      say(what === 'arrived' ? `${b.who} marked arrived.` : `${b.who} marked left.`); close(); reload();
+    } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={`${what === 'arrived' ? 'Arrived' : 'Left'}: ${b.who}`} onClose={close}>
+      <p className="muted">{b.room} · {b.span}</p>
+      <label className="bk-check"><input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} /> It was earlier (pick the time, IST)</label>
+      {later && <label className="field">When<input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /></label>}
+      {what === 'departed' && Date.parse(b.end) > Date.now() && <p className="banner">Leaving before the booked check-out frees the room from now.</p>}
+      <div className="bk-actions"><button className="primary" disabled={busy || (later && !at)} onClick={go}>{busy ? 'Saving…' : later ? 'Save' : what === 'arrived' ? 'Arrived now' : 'Left now'}</button></div>
+    </Dialog>
+  );
+}
+
+const MODES = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['unit', 'Unit account']];
+function BillDialog({ b, say, close, reload }) {
+  const [f, setF] = useState({ amount: b.bill?.amount ?? '', status: b.bill?.status || 'paid', mode: b.bill?.mode || 'cash', note: b.bill?.note || '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await call('bill', { id: b.id, ...f }); say('Bill saved.'); close(); reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={`Bill: ${b.who}`} onClose={close}>
+      <form className="bk-form plain" onSubmit={save}>
+        <label className="field">Amount (₹)<input inputMode="numeric" required value={f.amount} onChange={set('amount')} maxLength={7} placeholder="2400" /></label>
+        <div className="bk-seg" role="radiogroup" aria-label="Paid">
+          {[['paid', 'Paid'], ['unpaid', 'Not paid']].map(([v, l]) => <label key={v} className={f.status === v ? 'on' : ''}><input type="radio" name="st" checked={f.status === v} onChange={() => setF((x) => ({ ...x, status: v }))} />{l}</label>)}
+        </div>
+        {f.status === 'paid' && (
+          <div className="bk-seg" role="radiogroup" aria-label="How">
+            {MODES.map(([v, l]) => <label key={v} className={f.mode === v ? 'on' : ''}><input type="radio" name="md" checked={f.mode === v} onChange={() => setF((x) => ({ ...x, mode: v }))} />{l}</label>)}
+          </div>
+        )}
+        <label className="field">Note<input value={f.note} onChange={set('note')} maxLength={120} /></label>
+        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save bill'}</button>
+      </form>
+    </Dialog>
+  );
+}
+
+function OccDialog({ text, say, close }) {
+  const copy = async () => { try { await navigator.clipboard.writeText(text); say('Copied. Paste it in the WhatsApp group.'); } catch { say('Select the text and copy it.', true); } };
+  return (
+    <Dialog title="Tonight’s occupancy" onClose={close}>
+      <pre className="bk-pre">{text}</pre>
+      <div className="bk-actions"><button className="primary" onClick={copy}>Copy for WhatsApp</button></div>
+    </Dialog>
+  );
+}
+
 // ---------------------------------------------------------------- history (approvers)
-const ACTION = { 'room.request': 'Asked', 'room.book': 'Booked', 'room.approve': 'Approved', 'room.reject': 'Declined', 'room.cancel': 'Cancelled', 'room.move': 'Moved', 'room.update': 'Changed', 'room.restore': 'Restored', 'room.add': 'Room added', 'room.edit': 'Room changed' };
+const ACTION = { 'mess.arrived': 'Arrived', 'mess.departed': 'Left', 'mess.bill': 'Bill', 'mess.occupancy': 'Occupancy sent', 'room.request': 'Asked', 'room.book': 'Booked', 'room.approve': 'Approved', 'room.reject': 'Declined', 'room.cancel': 'Cancelled', 'room.move': 'Moved', 'room.update': 'Changed', 'room.restore': 'Restored', 'room.add': 'Room added', 'room.edit': 'Room changed' };
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 function History({ say, reload }) {
   const [rows, setRows] = useState(null);

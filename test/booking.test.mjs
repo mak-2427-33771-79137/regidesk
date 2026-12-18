@@ -162,3 +162,34 @@ test('changing dates keeps the room free of clashes and says what changed', asyn
   assert.equal(row.changed_what, 'dates / timings, guests');
   assert.equal(istDay(row.end_at), day(4));
 });
+
+test('mess staff mark arrivals and departures; leaving early frees the room, and undo brings it back', async () => {
+  const { mark, bill, occupancy } = await import('../lib/booking.js');
+  const { id: r1 } = await saveRoom(A, co, { name: 'Room 1' });
+  const g = await ask(co, -1, 3, { roomId: r1 });
+  await assert.rejects(mark(A, officer, { id: g.id, what: 'arrived' }), /Only mess staff/);
+  await assert.rejects(mark(A, mess, { id: g.id, what: 'departed' }), /arrived first/);
+  await assert.rejects(mark(A, mess, { id: g.id, what: 'arrived', at: new Date(Date.now() + 3600e3).toISOString() }), /still to come/);
+  await mark(A, mess, { id: g.id, what: 'arrived' });
+  await mark(A, mess, { id: g.id, what: 'departed' });
+  let row = await bk(k, 'bk_bookings', A).where({ id: g.id }).first();
+  assert.ok(row.planned_end_at, 'the booked check-out is kept');
+  assert.ok(new Date(row.end_at) <= new Date(Date.now() + 1000), 'the room is free from now (stored to the second)');
+  const later = await ask(co, 1, 2, { roomId: r1 }); // someone takes the freed room
+  await assert.rejects(mark(A, mess, { id: g.id, what: 'departed', on: false }), /given to/);
+  await cancel(A, co, { id: later.id, reason: 'x' });
+  await mark(A, mess, { id: g.id, what: 'departed', on: false });
+  row = await bk(k, 'bk_bookings', A).where({ id: g.id }).first();
+  assert.equal(row.planned_end_at, null);
+  assert.equal(istDay(row.end_at), day(3));
+  await assert.rejects(mark(B, otherCo, { id: g.id, what: 'arrived' }), /not found/);
+  // bill
+  await assert.rejects(bill(A, mess, { id: g.id, amount: '12.5', status: 'paid', mode: 'cash' }), /whole rupees/);
+  await assert.rejects(bill(A, mess, { id: g.id, amount: '2400', status: 'paid' }), /how it was paid/);
+  await bill(A, mess, { id: g.id, amount: '2400', status: 'paid', mode: 'upi' });
+  assert.deepEqual((await bookingData(A, mess)).bookings[0].bill.amount, 2400);
+  assert.equal((await bookingData(A, officer)).bookings[0].bill, null, 'officers do not see bills');
+  // occupancy
+  const { text } = await occupancy(A, mess);
+  assert.match(text, /Room 1: Lt Col Rao \(till /);
+});

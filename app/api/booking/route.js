@@ -3,7 +3,7 @@ import { sameOrigin, unitHere, answer } from '../../../lib/api.js';
 import { userFromToken } from '../../../lib/signin.js';
 import { readSessionCookie } from '../../../lib/session.js';
 import { UserError } from '../../../lib/util.js';
-import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo } from '../../../lib/booking.js';
+import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo, mark, bill, occupancy } from '../../../lib/booking.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +18,9 @@ const ACTIONS = {
   update,
   history,
   undo,
+  mark,
+  bill,
+  occupancy,
 };
 
 export async function POST(req) {
