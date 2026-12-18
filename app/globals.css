@@ -9,3 +9,42 @@ a { color: var(--green); text-decoration: none; }
 .tag { display: inline-block; margin-bottom: 14px; padding: 4px 10px; border-radius: 999px; background: #E3F1E8; color: #14532D; font-size: 13px; font-weight: 600; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+
+/* sign-in */
+.signin { min-height: 100vh; display: flex; }
+.signin-side { position: relative; overflow: hidden; flex: 0 0 44%; padding: 56px clamp(24px, 5vw, 64px); color: #EEF3EF; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px;
+  background: linear-gradient(150deg, #0B1210 0%, #123524 62%, var(--tint) 140%); }
+.signin-side .orb { position: absolute; right: -90px; top: -90px; width: 360px; height: 360px; border-radius: 50%; background: radial-gradient(circle, rgba(232,196,106,.32), transparent 65%); animation: drift 14s ease-in-out infinite; }
+.signin-side h1 { margin: 0; font-size: clamp(32px, 4vw, 48px); letter-spacing: -1px; line-height: 1.05; }
+.signin-side .kicker { margin: 0; color: var(--gold); font-size: 12px; letter-spacing: 1.6px; font-weight: 700; }
+.signin-side .lede { margin: 0; color: #B4C4BA; max-width: 420px; line-height: 1.6; }
+.crest { width: 60px; height: 60px; border-radius: 18px; background: var(--tint); border: 1px solid rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; font-weight: 800; letter-spacing: .5px; margin-bottom: 18px; box-shadow: 0 20px 40px -16px rgba(0,0,0,.6); }
+.signin-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 20px; }
+.form-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; }
+.form-card h2 { margin: 0; font-size: 30px; letter-spacing: -.6px; }
+.muted { margin: 0; color: var(--muted); line-height: 1.6; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.field input, .phone { height: 56px; border: 1px solid #D6D9CF; border-radius: 14px; background: #fff; font: inherit; font-size: 18px; font-weight: 500; padding: 0 16px; outline: none; transition: border-color .15s, box-shadow .15s; width: 100%; }
+.phone { display: flex; align-items: center; gap: 10px; padding: 0 0 0 16px; }
+.phone input { border: 0; height: 100%; padding: 0 16px 0 0; box-shadow: none !important; letter-spacing: .5px; }
+.cc { color: var(--muted); font-weight: 600; }
+.field input:focus, .phone:focus-within { border-color: var(--green); box-shadow: 0 0 0 4px rgba(15,107,71,.14); }
+.code { text-align: center; letter-spacing: 10px; font-size: 26px !important; font-weight: 700 !important; }
+.primary, .ghost { height: 54px; border-radius: 999px; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .15s, box-shadow .2s, background .2s; }
+.primary { border: 0; background: var(--green); color: #fff; }
+.primary:hover:not(:disabled) { background: #0B5638; transform: translateY(-1px); box-shadow: 0 10px 24px rgba(15,107,71,.3); }
+.primary:active, .ghost:active { transform: scale(.98); }
+.ghost { border: 1px solid #C9CDC2; background: #fff; color: var(--ink); }
+button:disabled { opacity: .55; cursor: default; }
+.link { border: 0; background: none; padding: 0; font: inherit; color: var(--green); font-weight: 600; cursor: pointer; }
+.banner { margin: 0; padding: 12px 14px; border-radius: 12px; background: #E8EEF6; color: #1F3A5F; font-size: 14px; line-height: 1.5; }
+.banner.bad { background: #FBE4E2; color: #8A1C13; }
+.rise { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes drift { 0%,100% { transform: translate(0,0); } 50% { transform: translate(-30px,24px); } }
+@media (max-width: 760px) {
+  .signin { flex-direction: column; }
+  .signin-side { flex: none; padding: 40px 22px 30px; min-height: 230px; }
+  .crest { width: 48px; height: 48px; border-radius: 14px; margin-bottom: 8px; }
+  .signin-main { align-items: flex-start; padding: 26px 20px 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .rise, .signin-side .orb { animation: none; } .primary, .ghost { transition: none; } }
