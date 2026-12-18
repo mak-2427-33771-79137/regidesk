@@ -54,7 +54,11 @@ const Chip = ({ s }) => <span className={`bk-chip ${s}`}>{STATUS[s] || s}</span>
 
 export default function BookingApp({ initial, unitName, user }) {
   const [d, setD] = useState(initial);
-  const [tab, setTab] = useState(initial.can.mess ? 'today' : 'cal');
+  const [tab, setTab] = useState(() => {
+    const mm = initial.modules;
+    if (mm.rooms.on) return initial.can.mess ? 'today' : 'cal';
+    return initial.can.bands ? 'bands' : initial.can.settings ? 'settings' : 'none';
+  });
   const [toast, setToast] = useState(null);
   const [open, setOpen] = useState(null); // a booking shown in the dialog
   const say = useCallback((t, bad = false) => { setToast({ t, bad, at: Date.now() }); }, []);
@@ -64,16 +68,23 @@ export default function BookingApp({ initial, unitName, user }) {
     try { setD(await call('data', { from, to: addDays(from, DAYS - 1) })); } catch (e) { say(e.message, true); }
   }, [d.from, say]);
 
+  const m = d.modules;
+  const roomsOn = m.rooms.on;
+  const bandsAllowed = m.jazz.allowed || m.pipe.allowed;
+  // a module the platform has not allowed shows greyed out; one the unit turned off is not shown
   const tabs = [
-    d.can.mess && ['today', 'Today'],
-    ['cal', 'Calendar'],
-    d.can.book && ['book', 'Book a room'],
-    d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
-    ['mine', 'My bookings'],
+    roomsOn && d.can.mess && ['today', 'Today'],
+    roomsOn && ['cal', 'Calendar'],
+    roomsOn && d.can.book && ['book', 'Book a room'],
+    roomsOn && d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
+    roomsOn && ['mine', 'My bookings'],
+    !m.rooms.allowed && ['x-rooms', 'Guest rooms', true],
     d.can.bands && ['bands', 'Bands'],
+    !bandsAllowed && ['x-bands', 'Bands', true],
     d.can.command && ['people', `People${d.asking ? ` · ${d.asking}` : ''}`],
-    d.can.command && ['rooms', 'Rooms'],
+    roomsOn && d.can.command && ['rooms', 'Rooms'],
     d.can.approve && ['log', 'History'],
+    d.can.settings && ['settings', 'Settings'],
   ].filter(Boolean);
 
   return (
@@ -82,7 +93,9 @@ export default function BookingApp({ initial, unitName, user }) {
         <div className="bk-id"><span className="bk-unit">{unitName}</span><span className="bk-who">{user}</span>
           <button className="link bk-out" onClick={signOut}>Sign out</button></div>
         <nav className="bk-tabs" role="tablist">
-          {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
+          {tabs.map(([k, label, off]) => (off
+            ? <button key={k} role="tab" className="bk-off" aria-disabled="true" title="Not available for your unit" onClick={() => say(`${label} is not available for your unit yet.`)}>{label}</button>
+            : <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>))}
         </nav>
       </header>
       <main className="bk-main">
@@ -94,6 +107,8 @@ export default function BookingApp({ initial, unitName, user }) {
         {tab === 'people' && <People say={say} reload={reload} />}
         {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
         {tab === 'bands' && <Bands d={d} say={say} />}
+        {tab === 'settings' && <UnitSettings d={d} say={say} reload={reload} />}
+        {tab === 'none' && <div className="bk-empty"><h2>Nothing here yet</h2><p>Your unit has not turned on Guest rooms or Bands.</p></div>}
         {tab === 'log' && <History say={say} reload={reload} />}
       </main>
       {open && <BookingDialog b={open} d={d} say={say} close={() => setOpen(null)} reload={reload} />}
@@ -732,7 +747,6 @@ function RoomDialog({ r, say, close, reload }) {
 }
 
 // ---------------------------------------------------------------- bands
-const BAND_KEYS = [['jazz', 'Jazz Band'], ['pipe', 'Pipe Band']];
 const BAND_STATUS = { confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Not approved', cancelled: 'Cancelled' };
 const bandDay = (day) => `${dow(day)} ${short(day)}`;
 
@@ -745,23 +759,13 @@ function Bands({ d, say }) {
   if (!b) return <p className="bk-none">Loading…</p>;
   const days = [];
   for (const x of b.list) { const last = days[days.length - 1]; if (last?.day === x.day) last.items.push(x); else days.push({ day: x.day, items: [x] }); }
-  const saveBands = async (key, on) => {
-    const next = BAND_KEYS.map(([k]) => k).filter((k) => (k === key ? on : b.bands.some((x) => x.key === k)));
-    try { await call('band.settings', { bands: next }); say('Saved.'); load(); } catch (e) { say(e.message, true); }
-  };
   return (
     <section>
       <div className="bk-bar">
         <h2>Bands</h2>
         {b.can.book && b.bands.length > 0 && <button className="primary sm" onClick={() => setForm({ band: b.bands[0].key, day: addDays(d.today, 1), tbc: false })}>Book a band</button>}
       </div>
-      {b.can.settings && (
-        <div className="bk-seg bk-band-has" aria-label="Bands this unit has">
-          <span className="muted">This unit has:</span>
-          {BAND_KEYS.map(([k, name]) => { const on = b.bands.some((x) => x.key === k); return <label key={k} className={on ? 'on' : ''}><input type="checkbox" checked={on} onChange={(e) => saveBands(k, e.target.checked)} />{name}</label>; })}
-        </div>
-      )}
-      {!b.bands.length ? <div className="bk-empty"><h2>No bands</h2><p>{b.can.settings ? 'Tick the bands your unit has above.' : 'Your unit has not added its bands yet.'}</p></div> : (
+      {!b.bands.length ? <div className="bk-empty"><h2>No bands</h2><p>{d.can.settings ? 'Turn on a band under Settings.' : 'Your unit has not turned on its bands yet.'}</p></div> : (
         <>
           {b.waiting.length > 0 && (
             <>
@@ -900,5 +904,31 @@ function BandForm({ f0, bands, can, today, say, close, done }) {
         <button className="primary" disabled={busy}>{busy ? 'Please wait…' : force ? 'Save anyway (the band is already booked then)' : editing ? 'Save changes' : can.direct || f.book ? 'Book the band' : 'Send request'}</button>
       </form>
     </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- unit settings (CO, 2IC, Super Admin)
+const MODULE_TEXT = { rooms: 'Guest rooms: calendar, requests, approvals and the mess screen.', jazz: 'Book the Jazz Band for an occasion.', pipe: 'Book the Pipe Band for an occasion.' };
+function UnitSettings({ d, say, reload }) {
+  const [busy, setBusy] = useState(false);
+  const flip = async (key, on) => {
+    setBusy(true);
+    try { await call('module.set', { key, on }); say(`${d.modules[key].name} turned ${on ? 'on' : 'off'}.`); await reload(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <section>
+      <div className="bk-bar"><h2>Settings</h2></div>
+      <div className="bk-wa bk-mods">
+        <h3>Modules</h3>
+        <p className="muted">Turn on what your unit uses. People in the unit only see the modules that are on.</p>
+        {Object.entries(d.modules).map(([key, x]) => (
+          <label key={key} className={`bk-switch${x.allowed ? '' : ' bk-locked'}`} title={x.allowed ? '' : 'Not available for your unit'}>
+            <input type="checkbox" checked={x.on} disabled={busy || !x.allowed} onChange={(e) => flip(key, e.target.checked)} />
+            <span className="bk-knob" aria-hidden="true" />
+            <span><b>{x.name}</b><small>{x.allowed ? MODULE_TEXT[key] : 'Not available for your unit. Ask the platform team to allow it.'}</small></span>
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }

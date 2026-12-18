@@ -3,7 +3,8 @@ import { sameOrigin, unitHere, answer } from '../../../lib/api.js';
 import { userFromToken } from '../../../lib/signin.js';
 import { readSessionCookie } from '../../../lib/session.js';
 import { UserError } from '../../../lib/util.js';
-import { bandData, requestBand, decideBand, cancelBand, updateBand, saveUnitBands } from '../../../lib/bands.js';
+import { bandData, requestBand, decideBand, cancelBand, updateBand } from '../../../lib/bands.js';
+import { setUnitModule, needModule } from '../../../lib/modules.js';
 import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
 import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo, mark, bill, occupancy } from '../../../lib/booking.js';
@@ -35,8 +36,11 @@ const ACTIONS = {
   'band.decide': decideBand,
   'band.cancel': cancelBand,
   'band.update': updateBand,
-  'band.settings': saveUnitBands,
+  'module.set': setUnitModule,
 };
+
+// guest-room actions: refused while the Guest rooms module is off for the unit
+const ROOM_ACTIONS = new Set(['fit', 'request', 'decide', 'cancel', 'room.save', 'move', 'update', 'undo', 'mark', 'bill', 'occupancy', 'wa.send', 'wa.settings']);
 
 export async function POST(req) {
   return answer('booking', async () => {
@@ -47,6 +51,7 @@ export async function POST(req) {
     const b = await req.json().catch(() => ({}));
     const fn = ACTIONS[b.action];
     if (!fn) throw new UserError('Unknown action.');
+    if (ROOM_ACTIONS.has(b.action)) await needModule(unit, 'rooms');
     return fn(unit, u, b);
   });
 }

@@ -69,6 +69,7 @@ function Units({ units, setUnits, domain, say }) {
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState(null); // { unit, move } needing a reason
   const [who, setWho] = useState({}); // unit id → Super Admins
+  const [mods, setMods] = useState(null); // the unit whose modules are open
   const load = async (status, before = null) => {
     setBusy(true);
     try {
@@ -121,6 +122,7 @@ function Units({ units, setUnits, domain, say }) {
                 )}
               </div>
               <div className="ad-acts">
+                <button className="ghost sm" onClick={() => setMods(u)}>Modules</button>
                 {!who[u.id] && <button className="ghost sm" onClick={() => contacts(u)}>Super Admin</button>}
                 {u.status === 'pending' && <><button className="ghost sm" disabled={busy} onClick={() => setAsk({ unit: u, move: 'back' })}>Not yet</button>
                   <button className="primary sm" disabled={busy} onClick={() => move(u, 'approve')}>Approve</button></>}
@@ -133,8 +135,34 @@ function Units({ units, setUnits, domain, say }) {
         </ul>
       )}
       {units.more && <button className="ghost sm ad-more" disabled={busy} onClick={() => load(units.status, units.more)}>Show more</button>}
+      {mods && <ModulesDialog unit={mods} say={say} close={() => setMods(null)} />}
       {ask && <ReasonDialog ask={ask} busy={busy} close={() => setAsk(null)} go={(r) => move(ask.unit, ask.move, r)} />}
     </section>
+  );
+}
+
+const MOD_TEXT = { rooms: 'Calendar, requests, approvals and the mess screen.', jazz: 'Book the Jazz Band.', pipe: 'Book the Pipe Band.' };
+function ModulesDialog({ unit, say, close }) {
+  const [m, setM] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { call('modules', { id: unit.id }).then(setM).catch((e) => say(e.message, true)); }, [unit.id, say]);
+  const flip = async (key, allowed) => {
+    setBusy(true);
+    try { setM(await call('module.allow', { id: unit.id, key, allowed })); say(`${m[key].name} ${allowed ? 'allowed' : 'stopped'} for ${unit.name}.`); } catch (e) { say(e.message, true); }
+    setBusy(false);
+  };
+  return (
+    <Dialog title={`Modules · ${unit.name}`} onClose={close}>
+      <p className="muted">What this unit may use. Its CO or Super Admin can then turn each allowed module on or off. A module you stop shows greyed out in the unit.</p>
+      {!m ? <p className="muted">Loading…</p> : Object.entries(m).map(([key, x]) => (
+        <label key={key} className="ad-switch">
+          <input type="checkbox" checked={x.allowed} disabled={busy} onChange={(e) => flip(key, e.target.checked)} />
+          <span className="ad-knob" aria-hidden="true" />
+          <span><b>{x.name}</b><small>{x.allowed ? `${MOD_TEXT[key]} ${x.on ? 'On in the unit.' : 'Allowed, but the unit has it off.'}` : 'Stopped: greyed out in the unit.'}</small></span>
+        </label>
+      ))}
+      <button className="ghost" onClick={close}>Done</button>
+    </Dialog>
   );
 }
 
