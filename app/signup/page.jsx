@@ -4,7 +4,7 @@ import { platformDomain } from '../../lib/platform.js';
 import SignupForm from './SignupForm.jsx';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Register your unit · Forefirst Booking' };
+export const metadata = { title: 'Register your unit · Regidesk' };
 
 export default async function Signup() {
   const place = await currentPlace();
@@ -16,7 +16,7 @@ export default async function Signup() {
     <main className="signin">
       <section className="signin-side" style={{ '--tint': '#0F6B47' }}>
         <div className="orb" aria-hidden="true" />
-        <a href="/" className="kicker" style={{ textDecoration: 'none' }}>FOREFIRST BOOKING</a>
+        <a href="/" className="kicker" style={{ textDecoration: 'none' }}>REGIDESK</a>
         <h1>Register your unit</h1>
         <p className="lede">Two minutes. You become the unit’s Super Admin, then add your guest rooms and your people.</p>
       </section>

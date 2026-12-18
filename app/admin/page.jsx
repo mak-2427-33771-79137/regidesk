@@ -7,7 +7,7 @@ import AdminLogin from './AdminLogin.jsx';
 import AdminApp from './AdminApp.jsx';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Platform admin · Forefirst Booking', robots: { index: false } };
+export const metadata = { title: 'Platform admin · Regidesk', robots: { index: false } };
 
 export default async function Admin() {
   if (!(await onPlatform())) notFound();
@@ -17,8 +17,8 @@ export default async function Admin() {
       <main className="signin">
         <section className="signin-side" style={{ '--tint': '#0F6B47' }}>
           <div className="orb" aria-hidden="true" />
-          <div className="crest" aria-hidden="true">FB</div>
-          <p className="kicker">FOREFIRST BOOKING</p>
+          <div className="crest" aria-hidden="true">RD</div>
+          <p className="kicker">REGIDESK</p>
           <h1>Platform admin</h1>
           <p className="lede">Approve new units, pause and restore them, and change the platform’s settings.</p>
         </section>

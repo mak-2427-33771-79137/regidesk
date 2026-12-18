@@ -1,4 +1,4 @@
-// The platform's front page (regidesk.in): what Forefirst Booking does and how a unit joins.
+// The platform's front page (regidesk.in): what Regidesk does and how a unit joins.
 import './landing.css';
 
 const ROWS = [
@@ -18,7 +18,7 @@ export default function Landing() {
   return (
     <main className="ld">
       <header className="ld-top">
-        <span className="ld-brand"><i aria-hidden="true" />Forefirst Booking</span>
+        <span className="ld-brand"><i aria-hidden="true" />Regidesk</span>
         <a className="ld-top-cta" href="/signup">Register your unit</a>
       </header>
       <section className="ld-hero">
@@ -57,7 +57,7 @@ export default function Landing() {
         </ol>
         <a className="primary btn-link ld-btn" href="/signup">Register your unit</a>
       </section>
-      <footer className="ld-foot">Forefirst Booking</footer>
+      <footer className="ld-foot">Regidesk</footer>
     </main>
   );
 }

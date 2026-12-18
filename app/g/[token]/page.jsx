@@ -5,7 +5,7 @@ import { currentPlace } from '../../../lib/request.js';
 import { guestPage } from '../../../lib/guestwa.js';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Your stay · Forefirst Booking', robots: { index: false } };
+export const metadata = { title: 'Your stay · Regidesk', robots: { index: false } };
 
 export default async function Guest({ params }) {
   const place = await currentPlace();

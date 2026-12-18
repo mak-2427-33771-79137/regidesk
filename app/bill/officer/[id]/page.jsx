@@ -58,7 +58,7 @@ export default async function OfficerBillPage({ params }) {
         {b.status === 'paid'
           ? <p className="pb-paid">Paid by {MODE[b.mode] || b.mode} on {day(b.paidAt)}. Thank you.</p>
           : r.upi && <p className="pb-note"><b>Pay by UPI</b> to {r.upi}. Put the bill number in the note.</p>}
-        <footer className="pb-foot"><span>Made in Forefirst Booking from the mess marks and chits for {month}.</span>{r.pmc && <span>PMC: {r.pmc}</span>}</footer>
+        <footer className="pb-foot"><span>Made in Regidesk from the mess marks and chits for {month}.</span>{r.pmc && <span>PMC: {r.pmc}</span>}</footer>
       </article>
     </main>
   );
