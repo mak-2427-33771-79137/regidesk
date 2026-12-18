@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { freshDb, closeDb } from './helpers.mjs';
 import { bk, bkInsert } from '../lib/unit.js';
 import { istDay, addDays } from '../lib/booking.js';
-import { requestBand, decideBand, cancelBand, updateBand, bandData, saveUnitBands } from '../lib/bands.js';
+import { requestBand, decideBand, cancelBand, updateBand, bandData } from '../lib/bands.js';
+import { setUnitModule } from '../lib/modules.js';
 
 after(closeDb);
 let k, A, B, officer, co, adj, mess, coB;
@@ -79,11 +80,10 @@ test('time not known yet, several days, after midnight; change, decline and canc
   assert.equal((await bandData(A, adj)).waiting.length, 1);
 });
 
-test('which bands the unit has; the band list reads with 3 indexed queries', async () => {
-  await assert.rejects(saveUnitBands(A, adj, { bands: ['jazz'] }), /Only the CO/);
-  await saveUnitBands(A, co, { bands: ['jazz', 'drums'] });
+test('only bands that are on; the band list reads with 3 indexed queries', async () => {
+  await setUnitModule(A, co, { key: 'pipe', on: false });
   assert.deepEqual((await bandData(A, co)).bands, [{ key: 'jazz', name: 'Jazz Band' }]);
-  await assert.rejects(requestBand(A, co, { band: 'pipe', occasion: 'X', day: day(2), tbc: true }), /Choose the band/);
+  await assert.rejects(requestBand(A, co, { band: 'pipe', occasion: 'X', day: day(2), tbc: true }), /not available/);
   const seen = [];
   const on = (q) => seen.push(q.sql);
   k.on('query', on);

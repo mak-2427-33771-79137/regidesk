@@ -135,3 +135,11 @@
 .bk-band-dot.pipe { background: #1F3A5F; }
 .bk-band-form { max-width: none; }
 @media (max-width: 760px) { .bk-band-day { grid-template-columns: 1fr; } .bk-band-date { flex-direction: row; gap: 8px; height: 34px; justify-content: flex-start; padding: 0 14px; width: max-content; } }
+
+/* modules */
+.bk-tabs button.bk-off { color: #B5BAB0; cursor: not-allowed; }
+.bk-tabs button.bk-off:hover { background: none; }
+.bk-tabs button.bk-off::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: #C9CDC2; vertical-align: 1px; }
+.bk-mods h3 { margin: 0; font-size: 17px; }
+.bk-mods .muted { margin-top: -6px; font-size: 14px; }
+.bk-switch.bk-locked { opacity: .45; cursor: not-allowed; filter: grayscale(1); }
