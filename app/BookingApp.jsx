@@ -3,7 +3,7 @@
 // In-page dialogs and toasts only: no alert(), confirm() or prompt().
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { call, Dialog } from './ui.jsx';
-import MessBills, { MessRates, GuestBillDialog } from './MessBills.jsx';
+import MessBills, { MessRates, GuestBillDialog, MyMessBills } from './MessBills.jsx';
 import './booking.css';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -32,7 +32,7 @@ export default function BookingApp({ initial, unitName, user }) {
   const [tab, setTab] = useState(() => {
     const mm = initial.modules;
     if (initial.can.rooms) return initial.can.mess ? 'today' : 'cal';
-    return initial.can.bands ? 'bands' : initial.can.settings ? 'settings' : 'none';
+    return initial.can.bands ? 'bands' : initial.can.bills ? 'bills' : initial.can.settings ? 'settings' : initial.can.myBills ? 'mybills' : 'none';
   });
   const [toast, setToast] = useState(null);
   const [open, setOpen] = useState(null); // a booking shown in the dialog
@@ -54,7 +54,8 @@ export default function BookingApp({ initial, unitName, user }) {
     roomsOn && d.can.book && ['book', 'Book a room'],
     roomsOn && d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
     roomsOn && ['mine', 'My bookings'],
-    roomsOn && d.can.bills && ['bills', 'Mess bills'],
+    d.can.bills && ['bills', 'Mess bills'],
+    d.can.myBills && ['mybills', 'My mess bills'],
     !m.rooms.allowed && !staff && ['x-rooms', 'Guest rooms', true],
     d.can.bands && ['bands', 'Bands'],
     !bandsAllowed && ['x-bands', 'Bands', true],
@@ -85,6 +86,7 @@ export default function BookingApp({ initial, unitName, user }) {
         {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
         {tab === 'bands' && <Bands d={d} say={say} />}
         {tab === 'bills' && <MessBills d={d} unitName={unitName} say={say} />}
+        {tab === 'mybills' && <MyMessBills say={say} />}
         {tab === 'settings' && <UnitSettings d={d} say={say} reload={reload} />}
         {tab === 'none' && <div className="bk-empty"><h2>Nothing here yet</h2><p>Your unit has not turned on Guest rooms or Bands.</p></div>}
         {tab === 'log' && <History say={say} reload={reload} />}

@@ -260,3 +260,15 @@
   .mb-table { display: none; }
   .mb-cards { display: block; }
 }
+.mb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.mb-acts .primary.sm, .mb-acts .ghost.sm { height: 46px; padding: 0 20px; }
+.mb-chip.draft { background: #F1F1EC; color: #3F4A43; }
+.mb-chip.sent { background: #E8EEF6; color: #1F3A5F; }
+.mb-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 6px 0 12px; }
+.mb-cal-h { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+.mb-cal button { height: 40px; border: 1px solid var(--green); border-radius: 10px; background: #E3F1E8; color: #14532D; font: inherit; font-weight: 600; cursor: pointer; }
+.mb-cal button.away { background: #fff; border-color: #D6D9CF; color: #8C958F; text-decoration: line-through; }
+.mb-cal button:disabled { cursor: default; }
+.mb-pay > .primary, .mb-pay > .ghost { height: 52px; border-radius: 999px; }
+.mb-cards-on { display: block; }
+.mb-cards a { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; color: var(--ink); }
