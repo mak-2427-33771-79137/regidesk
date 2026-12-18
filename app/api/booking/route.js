@@ -3,6 +3,7 @@ import { sameOrigin, unitHere, answer } from '../../../lib/api.js';
 import { userFromToken } from '../../../lib/signin.js';
 import { readSessionCookie } from '../../../lib/session.js';
 import { UserError } from '../../../lib/util.js';
+import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
 import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo, mark, bill, occupancy } from '../../../lib/booking.js';
 
@@ -26,6 +27,8 @@ const ACTIONS = {
   'person.save': savePerson,
   'person.remove': removePerson,
   'person.approve': approvePerson,
+  'wa.send': sendNow,
+  'wa.settings': saveGuestWa,
 };
 
 export async function POST(req) {

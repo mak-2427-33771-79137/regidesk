@@ -46,6 +46,9 @@ function Dialog({ title, children, onClose }) {
   );
 }
 
+// what happened to the WhatsApp to the guest, after an action
+const WA_SAY = { sent: 'The guest has the confirmation on WhatsApp.', scheduled: 'The guest gets the confirmation on WhatsApp shortly.', failed: 'The WhatsApp to the guest did not go: see the booking.', off: '', 'no number': '', held: '', stopped: 'The WhatsApp to the guest was stopped before it went.' };
+const waSay = (base, wa) => [base, WA_SAY[wa]].filter(Boolean).join(' ');
 const STATUS = { confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Not approved', cancelled: 'Cancelled' };
 const Chip = ({ s }) => <span className={`bk-chip ${s}`}>{STATUS[s] || s}</span>;
 
@@ -166,9 +169,13 @@ function BookingDialog({ b, d, say, close, reload }) {
   const own = b.askedById && d.mine.some((m) => m.id === b.id);
   const mayCancel = (b.status === 'requested' && own) || (['requested', 'confirmed'].includes(b.status) && d.can.cancel);
   const needReason = b.status === 'confirmed';
+  const sendNow = async () => {
+    setBusy(true);
+    try { await call('wa.send', { id: b.id }); say('Confirmation sent to the guest on WhatsApp.'); close(); reload(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
   const go = async () => {
     setBusy(true);
-    try { await call('cancel', { id: b.id, reason }); say('Booking cancelled.'); close(); reload(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+    try { const r = await call('cancel', { id: b.id, reason }); say(r.wa === 'sent' ? 'Booking cancelled. The guest is told on WhatsApp.' : waSay('Booking cancelled.', r.wa)); close(); reload(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
   };
   return (
     <Dialog title={b.kind === 'block' ? `Blocked: ${b.name}` : b.who} onClose={close}>
@@ -188,7 +195,11 @@ function BookingDialog({ b, d, say, close, reload }) {
         {b.bill && <><dt>Bill</dt><dd>{rupees(b.bill.amount)} · {b.bill.status === 'paid' ? `paid (${b.bill.mode})` : 'not paid'}</dd></>}
         {b.changedBy && <><dt>Last change</dt><dd>{b.changedWhat} by {b.changedBy}</dd></>}
         {b.overlap && <><dt>Overlap</dt><dd className="bk-warn">{b.overlap}</dd></>}
+        {b.wa && <><dt>WhatsApp</dt><dd><WaLine wa={b.wa} /></dd></>}
       </dl>
+      {b.wa && b.mobile && b.wa.status !== 'sending' && (d.can.approve || d.can.mess) && (
+        <div className="bk-row-btns"><button className="ghost sm" disabled={busy} onClick={sendNow}>{['sent', 'delivered', 'read'].includes(b.wa.status) ? 'Send the confirmation again' : 'Send the confirmation now'}</button></div>
+      )}
       {d.can.approve && live && (
         <div className="bk-row-btns">
           {b.status === 'confirmed' && b.kind === 'guest' && <button className="ghost sm" onClick={() => setMode('move')}>Move to another room</button>}
@@ -253,7 +264,7 @@ function EditDialog({ b, say, close, reload }) {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
-    try { await call('update', { id: b.id, ...f }); say('Booking changed.'); close(); reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+    try { const r = await call('update', { id: b.id, ...f }); say(r.wa === 'sent' ? 'Booking changed. The guest has the new dates on WhatsApp.' : 'Booking changed.'); close(); reload(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
   };
   return (
     <Dialog title={`Change ${b.who}`} onClose={close}>
@@ -428,7 +439,7 @@ function Book({ d, say, done }) {
     setBusy(true);
     try {
       const r = await call('request', { ...f, roomId });
-      say(r.status === 'confirmed' ? 'Room booked.' : 'Request sent. You will see it here once an approver decides.');
+      say(r.status === 'confirmed' ? waSay('Room booked.', r.wa) : 'Request sent. You will see it here once an approver decides.');
       setF(blank(d.today)); setFits(null); setRoomId(null); done();
     } catch (err) { say(err.message, true); } finally { setBusy(false); }
   };
@@ -508,8 +519,8 @@ function Decide({ b, mode, say, close, reload }) {
   const go = async () => {
     setBusy(true);
     try {
-      await call('decide', mode === 'approve' ? { id: b.id, decision: 'approve', roomId } : { id: b.id, decision: 'reject', reason });
-      say(mode === 'approve' ? 'Approved.' : 'Declined. The officer sees your reason.');
+      const r = await call('decide', mode === 'approve' ? { id: b.id, decision: 'approve', roomId } : { id: b.id, decision: 'reject', reason });
+      say(mode === 'approve' ? waSay('Approved.', r.wa) : 'Declined. The officer sees your reason.');
       close(); reload();
     } catch (e) { say(e.message, true); } finally { setBusy(false); }
   };
@@ -626,11 +637,58 @@ function PersonDialog({ p, sup, me, say, close, done }) {
 
 // ---------------------------------------------------------------- rooms (CO, 2IC, Super Admin)
 const newRoom = { name: '', grp: 'Main', note: '', reserve: false, defaultIn: '12:00', defaultOut: '10:00', active: true };
+function WaLine({ wa }) {
+  const t = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/(\d\d):(\d\d)$/, '$1$2h');
+  const s = wa.status;
+  if (s === 'sent' || s === 'delivered' || s === 'read') return <>Confirmation sent{wa.sent ? ` ${t(wa.sent)}` : ''}</>;
+  if (s === 'scheduled') return <>Confirmation goes {wa.due ? t(wa.due) : 'shortly'}</>;
+  if (s === 'sending') return <>Sending…</>;
+  if (s === 'failed') return <span className="bk-warn">Not sent: {wa.error || 'unknown error'}</span>;
+  if (s === 'off') return <>Not sent (WhatsApp to guests is off)</>;
+  if (s === 'held') return <>Not sent (the unit is not live yet)</>;
+  if (s === 'no number') return <>Not sent (no guest mobile)</>;
+  if (s === 'stopped') return <>Stopped before it went</>;
+  return <>Not sent</>;
+}
+
+const DELAY_OPTS = [[0, 'At once'], [10, 'After 10 min'], [30, 'After 30 min'], [60, 'After 1 hour']];
+function GuestWa({ g, say, reload }) {
+  const [busy, setBusy] = useState(false);
+  const [place, setPlace] = useState(g.place);
+  const save = async (data, ok) => {
+    setBusy(true);
+    try { await call('wa.settings', data); say(ok); reload(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <div className="bk-wa">
+      <label className="bk-switch">
+        <input type="checkbox" checked={g.on} disabled={busy} onChange={(e) => save({ on: e.target.checked }, e.target.checked ? 'Guests now get a WhatsApp when their room is confirmed.' : 'WhatsApp to guests is off.')} />
+        <span className="bk-knob" aria-hidden="true" />
+        <span><b>WhatsApp to guests</b><small>{g.on ? 'The guest gets the dates (never the room) when the booking is confirmed, changed or cancelled.' : 'Guests are not told on WhatsApp. Bookings still work as normal.'}</small></span>
+      </label>
+      {g.on && (
+        <>
+          <div className="bk-seg" role="radiogroup" aria-label="When the confirmation goes">
+            {DELAY_OPTS.map(([v, label]) => (
+              <label key={v} className={g.delay === v ? 'on' : ''}><input type="radio" name="delay" checked={g.delay === v} disabled={busy} onChange={() => save({ delay: v }, `Confirmations now go ${label.toLowerCase()}.`)} />{label}</label>
+            ))}
+          </div>
+          <form className="bk-wa-line" onSubmit={(e) => { e.preventDefault(); save({ place }, 'Saved.'); }}>
+            <label className="field">The guest is told: “Your guest room at … is confirmed”<input value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} /></label>
+            {place.trim() !== g.place && <button className="primary sm" disabled={busy}>Save</button>}
+          </form>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Rooms({ d, say, reload }) {
   const [edit, setEdit] = useState(null);
   return (
     <section>
       <div className="bk-bar"><h2>Guest rooms</h2><button className="primary sm" onClick={() => setEdit({ ...newRoom })}>Add a room</button></div>
+      {d.guestWa && <GuestWa g={d.guestWa} say={say} reload={reload} />}
       {d.rooms.length ? (
         <ul className="bk-list">
           {d.rooms.map((r) => (

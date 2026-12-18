@@ -68,3 +68,12 @@ button:disabled { opacity: .55; cursor: default; }
 .tints button.on { box-shadow: 0 0 0 2px var(--ink); transform: scale(1.08); }
 .btn-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .form-card .tag { align-self: flex-start; }
+
+/* the guest's own page */
+.guest h1 { margin-top: 2px; }
+.guest .tag.off { background: #F0F0EC; color: #5F6B64; }
+.stay { margin: 22px 0 0; display: grid; gap: 10px; }
+.stay div { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #F4F6F1; border-left: 4px solid var(--tint); }
+.stay dt { color: var(--muted); font-weight: 600; }
+.stay dd { margin: 0; font-weight: 700; text-align: right; }
+.guest .small { margin-top: 18px; font-size: 14px; }

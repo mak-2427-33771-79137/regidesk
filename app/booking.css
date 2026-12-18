@@ -108,3 +108,18 @@
 .bk-fs { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .bk-search { width: 100%; max-width: 360px; height: 42px; border: 1px solid #D6D9CF; border-radius: 999px; padding: 0 16px; font: inherit; margin-bottom: 10px; outline: none; }
 .bk-search:focus { border-color: var(--green); }
+
+/* WhatsApp to guests (Rooms tab) */
+.bk-wa { display: flex; flex-direction: column; gap: 14px; padding: 18px; margin-bottom: 16px; border: 1px solid #E1E2DA; border-radius: 18px; background: #fff; }
+.bk-switch { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; }
+.bk-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.bk-knob { flex: none; position: relative; width: 48px; height: 28px; border-radius: 999px; background: #D6D9CF; transition: background .2s; }
+.bk-knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: transform .25s cubic-bezier(.2,.7,.2,1); }
+.bk-switch input:checked + .bk-knob { background: #1FA855; }
+.bk-switch input:checked + .bk-knob::after { transform: translateX(20px); }
+.bk-switch input:focus-visible + .bk-knob { box-shadow: 0 0 0 4px rgba(15,107,71,.2); }
+.bk-switch small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.5; }
+.bk-wa-line { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.bk-wa-line .field { flex: 1 1 260px; font-size: 13px; }
+.bk-wa-line .field input { height: 46px; font-size: 16px; }
+.bk-wa-line .primary.sm { height: 46px; }

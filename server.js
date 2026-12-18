@@ -8,6 +8,8 @@ const handle = app.getRequestHandler();
 
 app.prepare().then(() => {
   createServer((req, res) => handle(req, res)).listen(port, () => console.log(`Regidesk running on port ${port}`));
+  // WhatsApp confirmations that are due (10 minutes after approval by default), checked every minute
+  import('./lib/guestwa.js').then((m) => m.startGuestWaWorker()).catch((e) => console.error('[regidesk] guest WhatsApp worker not started', e.message));
 }).catch((err) => {
   console.error('Failed to start', err);
   process.exit(1);
