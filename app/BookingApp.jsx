@@ -56,7 +56,7 @@ export default function BookingApp({ initial, unitName, user }) {
   const [d, setD] = useState(initial);
   const [tab, setTab] = useState(() => {
     const mm = initial.modules;
-    if (mm.rooms.on) return initial.can.mess ? 'today' : 'cal';
+    if (initial.can.rooms) return initial.can.mess ? 'today' : 'cal';
     return initial.can.bands ? 'bands' : initial.can.settings ? 'settings' : 'none';
   });
   const [toast, setToast] = useState(null);
@@ -69,7 +69,8 @@ export default function BookingApp({ initial, unitName, user }) {
   }, [d.from, say]);
 
   const m = d.modules;
-  const roomsOn = m.rooms.on;
+  const roomsOn = d.can.rooms;
+  const staff = d.can.staff;
   const bandsAllowed = m.jazz.allowed || m.pipe.allowed;
   // a module the platform has not allowed shows greyed out; one the unit turned off is not shown
   const tabs = [
@@ -78,7 +79,7 @@ export default function BookingApp({ initial, unitName, user }) {
     roomsOn && d.can.book && ['book', 'Book a room'],
     roomsOn && d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
     roomsOn && ['mine', 'My bookings'],
-    !m.rooms.allowed && ['x-rooms', 'Guest rooms', true],
+    !m.rooms.allowed && !staff && ['x-rooms', 'Guest rooms', true],
     d.can.bands && ['bands', 'Bands'],
     !bandsAllowed && ['x-bands', 'Bands', true],
     d.can.command && ['people', `People${d.asking ? ` · ${d.asking}` : ''}`],
@@ -567,7 +568,7 @@ function Decide({ b, mode, say, close, reload }) {
 }
 
 // ---------------------------------------------------------------- people (CO, 2IC, Super Admin)
-const ROLE_OPTS = [['officer', 'Officer'], ['approver', 'Approver'], ['mess', 'Mess staff'], ['viewer', 'View only']];
+const ROLE_OPTS = [['officer', 'Officer'], ['approver', 'Approver'], ['mess', 'Mess staff'], ['viewer', 'View only'], ['jazz', 'Jazz Band staff'], ['pipe', 'Pipe Band staff'], ['bandnco', 'Band NCO']];
 const KIND_OPTS = [['other', 'Approver'], ['2ic', '2IC'], ['co', 'CO'], ['super', 'Super Admin']];
 const roleName = (p) => (p.role === 'approver' ? (KIND_OPTS.find(([k]) => k === p.kind)?.[1] || 'Approver') : ROLE_OPTS.find(([k]) => k === p.role)?.[1] || p.role);
 function People({ say, reload }) {
@@ -754,6 +755,7 @@ function Bands({ d, say }) {
   const [b, setB] = useState(null);
   const [form, setForm] = useState(null); // a new or changed booking
   const [open, setOpen] = useState(null);
+  const [hours, setHours] = useState(null);
   const load = useCallback(async () => { try { setB(await call('bands')); } catch (e) { say(e.message, true); } }, [say]);
   useEffect(() => { load(); }, [load]);
   if (!b) return <p className="bk-none">Loading…</p>;
@@ -773,6 +775,12 @@ function Bands({ d, say }) {
               <ul className="bk-list">{b.waiting.map((x) => <BandRow key={x.id} x={x} onOpen={setOpen} />)}</ul>
             </>
           )}
+          {b.hours.length > 0 && (
+            <>
+              <h3 className="bk-sub">Hours played</h3>
+              <ul className="bk-list">{b.hours.map((x) => <HoursRow key={x.id} x={x} onOpen={setHours} />)}</ul>
+            </>
+          )}
           <h3 className="bk-sub">Coming up</h3>
           {days.length ? days.map((g) => (
             <div key={g.day} className="bk-band-day">
@@ -789,6 +797,7 @@ function Bands({ d, say }) {
         </>
       )}
       {open && <BandDialog x={open} can={b.can} say={say} close={() => setOpen(null)} edit={() => { setForm({ ...open, tbc: open.timeTbc }); setOpen(null); }} done={() => { setOpen(null); load(); }} />}
+      {hours && <HoursDialog x={hours} say={say} close={() => setHours(null)} done={() => { setHours(null); load(); }} />}
       {form && <BandForm f0={form} bands={b.bands} can={b.can} today={d.today} say={say} close={() => setForm(null)} done={() => { setForm(null); load(); }} />}
     </section>
   );
@@ -930,5 +939,49 @@ function UnitSettings({ d, say, reload }) {
         ))}
       </div>
     </section>
+  );
+}
+
+function HoursRow({ x, onOpen }) {
+  const p = x.perf;
+  const missing = p.days.filter((d) => d.open && d.hours == null).length;
+  return (
+    <li><button onClick={() => onOpen(x)}>
+      <span className="bk-band-row"><span className={`bk-band-dot ${x.band}`} aria-hidden="true" />
+        <span><b>{x.occasion}</b> · {x.bandName}<small>{bandDay(x.day)}{x.endDay !== x.day ? ` – ${bandDay(x.endDay)}` : ''} · {p.days.map((d) => (d.hours == null ? '–' : `${d.hours} h`)).join(', ')}{p.by ? ` · by ${p.by}` : ''}</small></span></span>
+      <span className={`bk-chip ${missing ? 'requested' : 'confirmed'}`}>{missing ? 'Enter hours' : p.locked ? 'Locked' : 'Entered'}</span>
+    </button></li>
+  );
+}
+
+function HoursDialog({ x, say, close, done }) {
+  const p = x.perf;
+  const [h, setH] = useState(p.days.map((d) => (d.hours == null ? '' : String(d.hours))));
+  const [busy, setBusy] = useState(false);
+  const lock = new Date(p.lockAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  const save = async () => {
+    setBusy(true);
+    try { const r = await call('band.hours', { id: x.id, hours: h }); say(r.same ? 'Nothing changed.' : 'Hours played saved.'); done(); } catch (e) { say(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={`Hours played · ${x.occasion}`} onClose={close}>
+      <p className="muted">{x.bandName} · {x.play}{x.venue ? ` · ${x.venue}` : ''}</p>
+      <div className="bk-hours">
+        {p.days.map((d, i) => (
+          <label key={d.day} className={`bk-hour${d.open ? '' : ' wait'}`}>
+            <span>{bandDay(d.day)}</span>
+            <div className="bk-steps" role="group" aria-label={`Hours on ${bandDay(d.day)}`}>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <button type="button" key={n} disabled={!p.canEnter || !d.open} className={h[i] === String(n) ? 'on' : ''} onClick={() => setH((a) => a.map((v, j) => (j === i ? String(n) : v)))}>{n}</button>
+              ))}
+              <input type="number" min={1} max={12} inputMode="numeric" aria-label="Other" placeholder="+" disabled={!p.canEnter || !d.open} value={Number(h[i]) > 6 ? h[i] : ''} onChange={(e) => setH((a) => a.map((v, j) => (j === i ? e.target.value : v)))} />
+            </div>
+            {!d.open && <small>After the band plays</small>}
+          </label>
+        ))}
+      </div>
+      <p className="muted bk-small">{p.locked ? 'Locked. Only the CO or the Super Admin can change these now.' : `Can be entered or corrected until ${lock}.`}</p>
+      {p.canEnter && <button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save hours played'}</button>}
+    </Dialog>
   );
 }
