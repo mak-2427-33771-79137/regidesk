@@ -30,3 +30,13 @@ test('a slug and a host can each belong to only one unit', async () => {
   await k('unit_domains').insert({ unit_id: id, host: 'book.3para.in' });
   await assert.rejects(k('unit_domains').insert({ unit_id: id, host: 'book.3para.in' }));
 });
+
+test('a DATABASE_URL on localhost connects over 127.0.0.1, and odd characters in the password survive', async () => {
+  const { connectionFromEnv } = await import('../lib/db.js');
+  const c = connectionFromEnv({ DATABASE_URL: 'mysql://u123_rd:p%40ss%2Fw0rd@localhost:3306/u123_regidesk' });
+  assert.equal(c.host, '127.0.0.1');
+  assert.equal(c.user, 'u123_rd');
+  assert.equal(c.password, 'p@ss/w0rd');
+  assert.equal(c.database, 'u123_regidesk');
+  assert.equal(connectionFromEnv({ DB_HOST: 'localhost', DB_NAME: 'x' }).host, '127.0.0.1');
+});
