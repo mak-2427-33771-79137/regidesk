@@ -1,11 +1,12 @@
 // Home: a unit's booking screen once signed in; otherwise what this address points at.
-// The landing page and sign-up replace the platform placeholder in later PRs.
+// On the platform's own address: the landing page.
 import { redirect, notFound } from 'next/navigation';
 import { currentVisit } from '../lib/session.js';
 import { fullName } from '../lib/util.js';
 import { platformDomain } from '../lib/platform.js';
 import { bookingData } from '../lib/booking.js';
 import BookingApp from './BookingApp.jsx';
+import Landing from './Landing.jsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,11 +30,5 @@ export default async function Home() {
       </div></main>
     );
   }
-  return (
-    <main className="wrap"><div className="card">
-      <span className="tag">Coming soon</span>
-      <h1>Forefirst Booking</h1>
-      <p>Guest rooms and bands for every unit, booked from a phone and approved by the CO.</p>
-    </div></main>
-  );
+  return <Landing />;
 }
