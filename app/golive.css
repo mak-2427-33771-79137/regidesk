@@ -1,0 +1,7 @@
+/* the Super Admin's going-live bar, on a unit that is still setting up */
+.gl { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px clamp(16px, 4vw, 40px); background: linear-gradient(90deg, #123524, #0F6B47); color: #EEF3EF; font-size: 14px; }
+.gl b { color: #fff; }
+.gl.pending { background: linear-gradient(90deg, #4A3A06, #8A6A12); }
+.gl .primary.sm { background: var(--gold); color: #13201A; }
+.gl small { display: block; color: #C9D8CF; }
+.gl .primary.sm:disabled { opacity: .6; }
