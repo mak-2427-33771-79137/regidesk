@@ -143,3 +143,14 @@
 .bk-mods h3 { margin: 0; font-size: 17px; }
 .bk-mods .muted { margin-top: -6px; font-size: 14px; }
 .bk-switch.bk-locked { opacity: .45; cursor: not-allowed; filter: grayscale(1); }
+
+/* hours played */
+.bk-hours { display: flex; flex-direction: column; gap: 10px; }
+.bk-hour { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid #E1E2DA; border-radius: 16px; font-weight: 600; }
+.bk-hour.wait { opacity: .55; }
+.bk-hour small { width: 100%; color: var(--muted); font-weight: 500; }
+.bk-steps { display: flex; gap: 6px; }
+.bk-steps button, .bk-steps input { width: 42px; height: 42px; border-radius: 12px; border: 1px solid #D6D9CF; background: #fff; font: inherit; font-weight: 700; cursor: pointer; text-align: center; transition: background .15s, transform .15s; }
+.bk-steps button.on { background: var(--ink); color: #fff; border-color: var(--ink); transform: scale(1.06); }
+.bk-steps input { width: 52px; height: 42px !important; font-size: 15px !important; padding: 0 !important; -moz-appearance: textfield; }
+.bk-small { font-size: 13px; }

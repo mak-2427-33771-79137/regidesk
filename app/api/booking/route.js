@@ -3,7 +3,7 @@ import { sameOrigin, unitHere, answer } from '../../../lib/api.js';
 import { userFromToken } from '../../../lib/signin.js';
 import { readSessionCookie } from '../../../lib/session.js';
 import { UserError } from '../../../lib/util.js';
-import { bandData, requestBand, decideBand, cancelBand, updateBand } from '../../../lib/bands.js';
+import { bandData, requestBand, decideBand, cancelBand, updateBand, enterHours } from '../../../lib/bands.js';
 import { setUnitModule, needModule } from '../../../lib/modules.js';
 import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
@@ -37,6 +37,7 @@ const ACTIONS = {
   'band.cancel': cancelBand,
   'band.update': updateBand,
   'module.set': setUnitModule,
+  'band.hours': enterHours,
 };
 
 // guest-room actions: refused while the Guest rooms module is off for the unit
