@@ -67,6 +67,7 @@ export default function BookingApp({ initial, unitName, user }) {
     d.can.book && ['book', 'Book a room'],
     d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
     ['mine', 'My bookings'],
+    d.can.command && ['people', `People${d.asking ? ` · ${d.asking}` : ''}`],
     d.can.command && ['rooms', 'Rooms'],
     d.can.approve && ['log', 'History'],
   ].filter(Boolean);
@@ -86,6 +87,7 @@ export default function BookingApp({ initial, unitName, user }) {
         {tab === 'book' && <Book d={d} say={say} done={async () => { await reload(); setTab(d.can.command ? 'cal' : 'mine'); }} />}
         {tab === 'approve' && <Approvals d={d} say={say} reload={reload} />}
         {tab === 'mine' && <List items={d.mine} empty="You have not asked for a room in the last month." onOpen={setOpen} />}
+        {tab === 'people' && <People say={say} reload={reload} />}
         {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
         {tab === 'log' && <History say={say} reload={reload} />}
       </main>
@@ -381,7 +383,7 @@ function OccDialog({ text, say, close }) {
 }
 
 // ---------------------------------------------------------------- history (approvers)
-const ACTION = { 'mess.arrived': 'Arrived', 'mess.departed': 'Left', 'mess.bill': 'Bill', 'mess.occupancy': 'Occupancy sent', 'room.request': 'Asked', 'room.book': 'Booked', 'room.approve': 'Approved', 'room.reject': 'Declined', 'room.cancel': 'Cancelled', 'room.move': 'Moved', 'room.update': 'Changed', 'room.restore': 'Restored', 'room.add': 'Room added', 'room.edit': 'Room changed' };
+const ACTION = { 'people.add': 'Person added', 'people.edit': 'Person changed', 'people.remove': 'Person removed', 'people.approve': 'Access given', 'people.refuse': 'Access refused', 'people.ask': 'Asked for access', 'mess.arrived': 'Arrived', 'mess.departed': 'Left', 'mess.bill': 'Bill', 'mess.occupancy': 'Occupancy sent', 'room.request': 'Asked', 'room.book': 'Booked', 'room.approve': 'Approved', 'room.reject': 'Declined', 'room.cancel': 'Cancelled', 'room.move': 'Moved', 'room.update': 'Changed', 'room.restore': 'Restored', 'room.add': 'Room added', 'room.edit': 'Room changed' };
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 function History({ say, reload }) {
   const [rows, setRows] = useState(null);
@@ -532,6 +534,92 @@ function Decide({ b, mode, say, close, reload }) {
       <div className="bk-actions">
         <button className="primary" disabled={busy || (mode === 'approve' ? !roomId : !reason.trim())} onClick={go}>{busy ? 'Saving…' : mode === 'approve' ? 'Approve' : 'Decline'}</button>
       </div>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- people (CO, 2IC, Super Admin)
+const ROLE_OPTS = [['officer', 'Officer'], ['approver', 'Approver'], ['mess', 'Mess staff'], ['viewer', 'View only']];
+const KIND_OPTS = [['other', 'Approver'], ['2ic', '2IC'], ['co', 'CO'], ['super', 'Super Admin']];
+const roleName = (p) => (p.role === 'approver' ? (KIND_OPTS.find(([k]) => k === p.kind)?.[1] || 'Approver') : ROLE_OPTS.find(([k]) => k === p.role)?.[1] || p.role);
+function People({ say, reload }) {
+  const [data, setData] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [q, setQ] = useState('');
+  const load = useCallback(() => call('people').then(setData).catch((e) => say(e.message, true)), [say]);
+  useEffect(() => { load(); }, [load]);
+  const act = async (action, body, msg) => {
+    try { await call(action, body); say(msg); await load(); reload(); } catch (e) { say(e.message, true); }
+  };
+  if (!data) return <p className="muted">Loading…</p>;
+  const asking = data.people.filter((p) => p.status === 'pending');
+  const find = q.trim().toLowerCase();
+  const active = data.people.filter((p) => p.status === 'active' && (!find || `${p.rank} ${p.name} ${p.mobile}`.toLowerCase().includes(find)));
+  return (
+    <section>
+      <div className="bk-bar"><h2>People</h2><button className="primary sm" onClick={() => setEdit({ rank: '', name: '', mobile: '', role: 'officer', kind: 'other' })}>Add a person</button></div>
+      {asking.length > 0 && <>
+        <h3 className="bk-sub">Asking for access · {asking.length}</h3>
+        <ul className="bk-list">{asking.map((p) => (
+          <li key={p.id} className="bk-req"><span><b>{[p.rank, p.name].filter(Boolean).join(' ')}</b><small>{p.mobile.slice(0, 5)} {p.mobile.slice(5)}</small></span>
+            <span className="bk-btns">
+              <button className="ghost sm" onClick={() => act('person.remove', { id: p.id }, 'Request refused.')}>Refuse</button>
+              <button className="ghost sm" onClick={() => act('person.approve', { id: p.id, role: 'mess' }, 'Added as mess staff.')}>As mess staff</button>
+              <button className="primary sm" onClick={() => act('person.approve', { id: p.id, role: 'officer' }, 'Added as an officer.')}>As officer</button>
+            </span></li>))}
+        </ul>
+      </>}
+      <h3 className="bk-sub">In the unit · {data.people.filter((p) => p.status === 'active').length}</h3>
+      <input className="bk-search" placeholder="Search name or mobile" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+      <ul className="bk-list">{active.map((p) => (
+        <li key={p.id}><button onClick={() => setEdit(p)}>
+          <span><b>{[p.rank, p.name].filter(Boolean).join(' ')}</b>{p.id === data.me && ' (you)'}<small>{p.mobile.slice(0, 5)} {p.mobile.slice(5)}{p.lastSeen ? ` · last seen ${when(p.lastSeen)} IST` : ' · not signed in yet'}</small></span>
+          <span className={`bk-chip${p.role === 'approver' ? '' : ' cancelled'}`}>{roleName(p)}</span>
+        </button></li>))}
+      </ul>
+      {edit && <PersonDialog p={edit} sup={data.super} me={data.me} say={say} close={() => setEdit(null)} done={() => { setEdit(null); load(); reload(); }} />}
+    </section>
+  );
+}
+function PersonDialog({ p, sup, me, say, close, done }) {
+  const [f, setF] = useState({ ...p, kind: p.kind || 'other' });
+  const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const high = (x) => x.role === 'approver' && ['co', '2ic', 'super'].includes(x.kind);
+  const locked = !sup && p.id && high(p);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await call('person.save', f); say(p.id ? 'Saved.' : `${f.name} added. They can sign in now.`); done(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try { await call('person.remove', { id: p.id }); say(`${p.name} removed and signed out.`); done(); } catch (err) { say(err.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={p.id ? `${[p.rank, p.name].filter(Boolean).join(' ')}` : 'Add a person'} onClose={close}>
+      {locked && <p className="banner">Only the Super Admin can change the CO, 2IC or a Super Admin.</p>}
+      <form className="bk-form plain" onSubmit={save}>
+        <fieldset disabled={locked} className="bk-fs">
+          <div className="bk-grid">
+            <label className="field">Rank<input value={f.rank} onChange={set('rank')} maxLength={30} placeholder="Capt" /></label>
+            <label className="field">Name<input required autoFocus={!p.id} value={f.name} onChange={set('name')} maxLength={120} /></label>
+            <label className="field">Mobile<input required inputMode="numeric" value={f.mobile} onChange={set('mobile')} maxLength={14} placeholder="10 digits" /></label>
+          </div>
+          <div className="bk-seg" role="radiogroup" aria-label="Role">
+            {ROLE_OPTS.map(([v, l]) => <label key={v} className={f.role === v ? 'on' : ''}><input type="radio" name="role" checked={f.role === v} onChange={() => setF((x) => ({ ...x, role: v }))} />{l}</label>)}
+          </div>
+          {f.role === 'approver' && (
+            <div className="bk-seg" role="radiogroup" aria-label="Which approver">
+              {KIND_OPTS.filter(([v]) => sup || v === 'other').map(([v, l]) => <label key={v} className={f.kind === v ? 'on' : ''}><input type="radio" name="kind" checked={f.kind === v} onChange={() => setF((x) => ({ ...x, kind: v }))} />{l}</label>)}
+            </div>
+          )}
+          <button className="primary" disabled={busy}>{busy ? 'Saving…' : p.id ? 'Save' : 'Add'}</button>
+        </fieldset>
+      </form>
+      {p.id && p.id !== me && !locked && (sure
+        ? <div className="bk-actions"><p className="banner bad">{p.name} will be signed out on every phone and can no longer sign in.</p><button className="ghost danger" disabled={busy} onClick={remove}>Yes, remove {p.name}</button></div>
+        : <button className="ghost danger sm" onClick={() => setSure(true)}>Remove from the unit</button>)}
     </Dialog>
   );
 }
