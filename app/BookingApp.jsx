@@ -1039,7 +1039,8 @@ function BandMoney({ x, say, changed }) {
         </dl>
       )}
       {m.nocharge && <p className="muted bk-small">No charge: {x.nocharge}</p>}
-      {['advance', 'balance'].map((w) => m.shots?.[w] && (
+      {['advance', 'balance'].map((w) => m.shots?.[w]?.gone && <p key={w} className="muted bk-small">{w === 'advance' ? 'Advance' : 'Balance'} screenshot uploaded {whenAt(m.shots[w].at)}{m.shots[w].ref ? ` · UTR ${m.shots[w].ref}` : ''} · deleted after 60 days</p>)}
+      {['advance', 'balance'].map((w) => m.shots?.[w] && !m.shots[w].gone && (
         <a key={w} className="bk-shot" href={`/api/booking/shot?id=${x.id}${w === 'balance' ? '&bal=1' : ''}`} target="_blank" rel="noreferrer">
           <b>{w === 'advance' ? 'Advance' : 'Balance'} screenshot</b><small>Uploaded {whenAt(m.shots[w].at)}{m.shots[w].ref ? ` · UTR ${m.shots[w].ref}` : ''} · Open</small>
         </a>
