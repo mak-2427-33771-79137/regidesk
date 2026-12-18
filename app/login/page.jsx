@@ -3,7 +3,7 @@ import { currentVisit } from '../../lib/session.js';
 import LoginForm from './LoginForm.jsx';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Sign in · Forefirst Booking' };
+export const metadata = { title: 'Sign in · Regidesk' };
 
 export default async function Login() {
   const { place, unit, user } = await currentVisit();
@@ -16,7 +16,7 @@ export default async function Login() {
       <section className="signin-side" style={{ '--tint': unit.tint || '#0F6B47' }}>
         <div className="orb" aria-hidden="true" />
         <div className="crest" aria-hidden="true">{ini}</div>
-        <p className="kicker">FOREFIRST BOOKING</p>
+        <p className="kicker">REGIDESK</p>
         <h1>{unit.name}</h1>
         <p className="lede">Guest rooms and bands, booked from your phone and approved by the CO.</p>
       </section>

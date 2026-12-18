@@ -30,7 +30,7 @@ export default async function Home() {
       <main className="wrap"><div className="card">
         <span className="tag">{paused ? 'Paused' : u.status === 'live' ? 'Live' : 'Setting up'}</span>
         <h1>{u.name}</h1>
-        <p>{paused ? 'Booking for this unit is paused. Please contact your unit.' : 'Forefirst Booking for this unit opens here soon.'}</p>
+        <p>{paused ? 'Booking for this unit is paused. Please contact your unit.' : 'Regidesk for this unit opens here soon.'}</p>
         {!paused && (<a className="primary" href="/login" style={{ display: 'inline-flex', alignItems: 'center', padding: '0 22px', height: 48, marginTop: 18 }}>Sign in</a>)}
       </div></main>
     );

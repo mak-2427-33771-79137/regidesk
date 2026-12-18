@@ -55,7 +55,7 @@ export default async function GuestBillPage({ params }) {
         {b.status === 'paid'
           ? <p className="pb-paid">Paid by {MODE[b.mode] || b.mode}{b.paidAt ? ` on ${when(b.paidAt)}` : ''}. Thank you.</p>
           : rates.upi && <p className="pb-note"><b>Pay by UPI</b> to {rates.upi}. Put the bill number in the note.</p>}
-        <footer className="pb-foot"><span>Made in Forefirst Booking. Times in IST.</span>{rates.pmc && <span>PMC: {rates.pmc}</span>}</footer>
+        <footer className="pb-foot"><span>Made in Regidesk. Times in IST.</span>{rates.pmc && <span>PMC: {rates.pmc}</span>}</footer>
       </article>
     </main>
   );
