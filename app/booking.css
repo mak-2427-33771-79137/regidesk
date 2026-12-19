@@ -272,3 +272,4 @@
 .mb-pay > .primary, .mb-pay > .ghost { height: 52px; border-radius: 999px; }
 .mb-cards-on { display: block; }
 .mb-cards a { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; color: var(--ink); }
+.mb-xl { display: inline-flex; align-items: center; height: 46px; padding: 0 18px; border-radius: 999px; font-weight: 700; color: var(--ink); margin-left: auto; }
