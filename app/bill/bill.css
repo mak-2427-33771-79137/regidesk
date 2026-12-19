@@ -27,3 +27,5 @@
   .pb-page { box-shadow: none; border-radius: 0; padding: 0; max-width: none; }
   .pb-total, .pb-facts, .pb-paid { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.pb-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.pb-xl { display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 999px; font-weight: 700; color: var(--ink); }

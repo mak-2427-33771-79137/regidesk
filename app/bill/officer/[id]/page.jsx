@@ -31,7 +31,7 @@ export default async function OfficerBillPage({ params }) {
   const payBy = b.sentAt ? day(addDays(b.sentAt, r.dueDays)) : null;
   return (
     <main className="pb">
-      <div className="pb-tools"><a href="/" className="link">‹ Back</a><PrintButton /></div>
+      <div className="pb-tools"><a href="/" className="link">‹ Back</a><span className="pb-btns"><a className="ghost sm pb-xl" href={`/api/mess/export?officer=${b.id}`} download>Download Excel</a><PrintButton /></span></div>
       <article className="pb-page">
         <header className="pb-head">
           <span className="pb-kicker">OFFICERS’ MESS · {place.unit.name.toUpperCase()}</span>

@@ -284,3 +284,4 @@
 .bk-google-head .bk-chip { margin-left: auto; }
 .bk-google-link { display: inline-flex; align-items: center; justify-content: center; height: 50px; text-decoration: none; }
 .primary.danger { background: #A3241A; }
+.mb-xl { display: inline-flex; align-items: center; height: 46px; padding: 0 18px; border-radius: 999px; font-weight: 700; color: var(--ink); margin-left: auto; }
