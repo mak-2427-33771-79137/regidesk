@@ -1,6 +1,7 @@
 'use client';
-// The Help button on every signed-in unit screen: write to the Regidesk team. A live chat while someone from
-// the team is online in working hours, otherwise a ticket answered here later. Polls only while it is open.
+// The Help button on every signed-in unit screen. A question goes to the help bot first (help articles); then
+// "Talk to a person" writes to the Regidesk team: a live chat while someone from the team is online in working
+// hours, otherwise a ticket answered here later. Polls only while it is open.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call } from './ui.jsx';
 import './help.css';
@@ -13,7 +14,9 @@ const visible = () => typeof document === 'undefined' || document.visibilityStat
 export default function Help({ page = '', say }) {
   const [open, setOpen] = useState(false);
   const [st, setSt] = useState(null); // { live, hours, greeting, offline, threads, unread }
-  const [cur, setCur] = useState(null); // { thread, msgs }
+  const [cur, setCur] = useState(null); // { thread, msgs }: a question with the team
+  const [bot, setBot] = useState(null); // { q, articles }: what the help bot found
+  const [art, setArt] = useState(null); // { article, voted }: one help article
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -51,17 +54,40 @@ export default function Help({ page = '', say }) {
     if (!draft.trim() || busy) return;
     setBusy(true);
     try {
-      const r = cur ? await help('send', { id: cur.thread.id, body: draft }) : await help('start', { body: draft, page });
-      setCur(r); setDraft(''); setErr('');
+      if (cur) setCur(await help('send', { id: cur.thread.id, body: draft }));
+      else {
+        const found = await help('ask', { q: draft }); // the help bot first
+        if (found.articles.length) { setBot({ q: draft.trim(), articles: found.articles }); setArt(null); } else setCur(await help('start', { body: draft, page }));
+      }
+      setDraft(''); setErr('');
     } catch (x) { setErr(x.message); }
     setBusy(false);
+  };
+  const person = async (q) => { // "Talk to a person" with the question already asked
+    if (!q) { setBot(null); setArt(null); return; }
+    setBusy(true);
+    try { setCur(await help('start', { body: q, page })); setBot(null); setArt(null); setErr(''); } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  const read = async (id) => {
+    setBusy(true);
+    try { setArt({ ...(await help('article', { id })), voted: false }); setErr(''); } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  const vote = async (yes) => {
+    setArt({ ...art, voted: yes ? 'yes' : 'no' });
+    try { await help('feedback', { id: art.article.id, yes }); } catch { /* not important */ }
   };
   const solved = async (rating) => {
     setBusy(true);
     try { setCur(await help('solved', { id: cur.thread.id, rating })); if (rating) say?.('Thank you for the rating.'); } catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  const back = () => { setCur(null); setDraft(''); setErr(''); loadState(); };
+  const back = () => {
+    setErr('');
+    if (art) { setArt(null); return; } // from an article back to what the bot found, or home
+    setCur(null); setBot(null); setDraft(''); loadState();
+  };
 
   const t = cur?.thread;
   const teamSaid = cur?.msgs.some((m) => m.who === 'team');
@@ -75,18 +101,24 @@ export default function Help({ page = '', say }) {
         <div className="hp-veil" onClick={() => setOpen(false)}>
           <section className="hp-sheet" role="dialog" aria-modal="true" aria-label="Regidesk help" onClick={(e) => e.stopPropagation()}>
             <header className="hp-head">
-              {cur && <button className="hp-icon" onClick={back} aria-label="Back to my questions">‹</button>}
+              {(cur || bot || art) && <button className="hp-icon" onClick={back} aria-label="Back">‹</button>}
               <div className="hp-title">
-                <b>{t ? (t.ref || 'Live chat') : 'Regidesk help'}</b>
+                <b>{t ? (t.ref || 'Live chat') : art ? art.article.cat : 'Regidesk help'}</b>
                 <small><span className={`hp-led${st?.live ? ' on' : ''}`} aria-hidden="true" />{st ? `${st.live ? 'Team online' : 'Team offline'} · ${st.hours}` : 'Loading…'}</small>
               </div>
               <button className="hp-icon" onClick={() => setOpen(false)} aria-label="Close help">×</button>
             </header>
 
-            {!cur && (
+            {!cur && !bot && !art && (
               <div className="hp-body">
                 <p className="hp-greet">{st?.greeting}</p>
-                {st && !st.live && <p className="hp-note">{`The team is offline. Your question is saved as a ticket and answered here, usually within ${st.ticketHours} working hours.`}</p>}
+                {st?.popular?.length > 0 && (
+                  <div className="hp-list">
+                    <span className="hp-label">Popular</span>
+                    {st.popular.map((a) => <button key={a.id} className="hp-q hp-art" disabled={busy} onClick={() => read(a.id)}><b>{a.title}</b><span aria-hidden="true">›</span></button>)}
+                  </div>
+                )}
+                {st && !st.live && st.threads.length === 0 && <p className="hp-note">{`The team is offline. Your question is saved as a ticket and answered here, usually within ${st.ticketHours} working hours.`}</p>}
                 {st?.threads.length > 0 && (
                   <div className="hp-list">
                     <span className="hp-label">My questions</span>
@@ -99,6 +131,38 @@ export default function Help({ page = '', say }) {
                   </div>
                 )}
               </div>
+            )}
+
+            {bot && !art && (
+              <div className="hp-body hp-chat">
+                <div className="hp-msg unit"><p>{bot.q}</p></div>
+                <div className="hp-msg bot"><small>Help bot</small><p>These help articles may answer it:</p></div>
+                {bot.articles.map((a) => (
+                  <button key={a.id} className="hp-card" disabled={busy} onClick={() => read(a.id)}><b>{a.title}</b><span>{a.snippet}</span></button>
+                ))}
+                <div className="hp-row">
+                  <button className="ghost sm" disabled={busy} onClick={() => { setBot(null); say?.('Glad it helped.'); }}>That solved it</button>
+                  <button className="primary sm" disabled={busy} onClick={() => person(bot.q)}>Talk to a person</button>
+                </div>
+              </div>
+            )}
+
+            {art && (
+              <article className="hp-body hp-read">
+                <h2>{art.article.title}</h2>
+                {art.article.body.split(/\n{2,}/).map((para, i) => {
+                  const lines = para.split('\n');
+                  return lines.every((l) => l.startsWith('- '))
+                    ? <ul key={i}>{lines.map((l, j) => <li key={j}>{l.slice(2)}</li>)}</ul>
+                    : <p key={i}>{para}</p>;
+                })}
+                <div className="hp-ask">
+                  {art.voted ? <span>{art.voted === 'yes' ? 'Thank you.' : 'Sorry about that. Ask the team below.'}</span> : (
+                    <><span>Did this help?</span><div className="hp-row"><button className="ghost sm" onClick={() => vote(true)}>Yes</button><button className="ghost sm" onClick={() => vote(false)}>No</button></div></>
+                  )}
+                </div>
+                <button className="primary sm hp-person" disabled={busy} onClick={() => person(bot?.q)}>{bot ? 'Still stuck? Talk to a person' : 'Still stuck? Ask the team'}</button>
+              </article>
             )}
 
             {cur && (
@@ -122,13 +186,13 @@ export default function Help({ page = '', say }) {
             )}
 
             {err && <p className="banner bad hp-err">{err}</p>}
-            <form className="hp-compose" onSubmit={send}>
+            {!art && <form className="hp-compose" onSubmit={send}>
               <label htmlFor="hp-text" className="hp-sr">{cur ? 'Your message' : 'Your question'}</label>
               <textarea id="hp-text" rows={2} value={draft} maxLength={2000} onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(e); }}
-                placeholder={cur ? (t.status === 'solved' ? 'Write again to open it' : 'Write a message') : 'Type your question'} />
+                placeholder={cur ? (t.status === 'solved' ? 'Write again to open it' : 'Write a message') : bot ? 'Ask something else' : 'Type your question'} />
               <button className="primary" disabled={busy || !draft.trim()} aria-label="Send">{busy ? '…' : 'Send'}</button>
-            </form>
+            </form>}
           </section>
         </div>
       )}

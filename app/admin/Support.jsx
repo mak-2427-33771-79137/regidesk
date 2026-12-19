@@ -1,7 +1,9 @@
 'use client';
-// Platform admin › Support: the team's inbox for help chats and tickets from every unit, and its settings.
+// Platform admin › Support: the team's inbox for help chats and tickets from every unit, the help articles
+// the help bot answers from, and the settings.
 // Polls only while this tab is open: the list every 10 s (which also keeps you "online"), the open one every 5 s.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import '../help.css';
 
 async function call(action, data = {}) {
@@ -25,10 +27,13 @@ export default function Support({ me, say, onCounts }) {
       <div className="sp-top">
         <div className="ad-seg" role="tablist">
           <button role="tab" aria-selected={view === 'inbox'} className={view === 'inbox' ? 'on' : ''} onClick={() => setView('inbox')}>Inbox</button>
+          <button role="tab" aria-selected={view === 'articles'} className={view === 'articles' ? 'on' : ''} onClick={() => setView('articles')}>Help articles</button>
           <button role="tab" aria-selected={view === 'settings'} className={view === 'settings' ? 'on' : ''} onClick={() => setView('settings')}>Settings</button>
         </div>
       </div>
-      {view === 'inbox' ? <Inbox me={me} say={say} onCounts={onCounts} /> : <SupportSettings say={say} />}
+      {view === 'inbox' && <Inbox me={me} say={say} onCounts={onCounts} />}
+      {view === 'articles' && <Articles say={say} />}
+      {view === 'settings' && <SupportSettings say={say} />}
     </section>
   );
 }
@@ -225,5 +230,98 @@ function SupportSettings({ say }) {
         <div><button className="primary sm" disabled={busy || !changed}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>
     </section>
+  );
+}
+
+function Dialog({ title, children, onClose }) {
+  useEffect(() => {
+    const esc = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  return createPortal(
+    <div className="bk-veil" onClick={onClose}>
+      <div className="bk-dialog sp-wide" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="bk-dialog-head"><h3>{title}</h3><button className="bk-x" onClick={onClose} aria-label="Close">×</button></div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// ---------------------------------------------------------------- help articles
+function Articles({ say }) {
+  const [data, setData] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [sure, setSure] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { call('art.list').then(setData).catch((e) => say(e.message, true)); }, [say]);
+  const go = async (action, body, ok) => {
+    setBusy(true);
+    try { setData(await call(action, body)); say(ok); setEdit(null); setSure(null); } catch (e) { say(e.message, true); }
+    setBusy(false);
+  };
+  if (!data) return <p className="muted">Loading…</p>;
+  const cats = [...new Set(data.articles.map((a) => a.cat))];
+  const blank = (title = '') => ({ title, cat: cats[0] || '', body: 'Where to find it: \n\n- ', keywords: '', status: 'published' });
+  return (
+    <div className="sp-arts">
+      <div className="ad-card">
+        <div className="bk-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <h3>Help articles</h3>
+          <button className="primary sm" onClick={() => setEdit(blank())}>New article</button>
+        </div>
+        <p className="muted">The help bot answers from these before anyone talks to the team. Start with “Where to find it:”, use the real button names, and add the words people use as keywords.</p>
+        <ul className="sp-artlist sp-stack">
+          {data.articles.map((a) => (
+            <li key={a.id}>
+              <button className="link" onClick={() => setEdit(a)}>{a.title}</button>
+              <small>{a.cat}{a.status === 'draft' ? ' · Draft' : ''} · {a.views} {a.views === 1 ? 'view' : 'views'} · helped {a.helpful} · did not help {a.notHelpful}</small>
+            </li>
+          ))}
+          {!data.articles.length && <li className="muted">No articles yet.</li>}
+        </ul>
+      </div>
+      <div className="ad-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <h3>Asked, but no article found</h3>
+          {data.misses.length > 0 && <button className="ghost sm" disabled={busy} onClick={() => go('art.misses.clear', {}, 'List cleared.')}>Clear</button>}
+        </div>
+        <p className="muted">Last 30 days, most asked first. Write an article for the ones that keep coming.</p>
+        <ul className="sp-artlist">
+          {data.misses.map((m) => (
+            <li key={m.question}><span>“{m.question}” · {m.times} {m.times === 1 ? 'time' : 'times'}</span><button className="ghost sm" onClick={() => setEdit(blank(m.question))}>Write an article</button></li>
+          ))}
+          {!data.misses.length && <li className="muted">Nothing yet.</li>}
+        </ul>
+      </div>
+
+      {edit && (
+        <Dialog title={edit.id ? 'Change help article' : 'New help article'} onClose={() => setEdit(null)}>
+          <form className="sp-form" onSubmit={(e) => { e.preventDefault(); go('art.save', edit, edit.id ? 'Article saved.' : 'Article added.'); }}>
+            <label className="field"><span>Title</span><input required maxLength={160} value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="Print a band fee receipt" /></label>
+            <label className="field"><span>Category</span><input required maxLength={40} list="sp-cats" value={edit.cat} onChange={(e) => setEdit({ ...edit, cat: e.target.value })} /></label>
+            <datalist id="sp-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+            <label className="field"><span>Article (a blank line starts a paragraph, “- ” starts a step)</span><textarea rows={10} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} /></label>
+            <label className="field"><span>Other words people use (comma separated, Hindi too)</span><input maxLength={400} value={edit.keywords} onChange={(e) => setEdit({ ...edit, keywords: e.target.value })} placeholder="receipt, print, rasid" /></label>
+            <label className="bk-check"><input type="checkbox" checked={edit.status === 'draft'} onChange={(e) => setEdit({ ...edit, status: e.target.checked ? 'draft' : 'published' })} /> Draft: hidden from units for now</label>
+            <div className="bk-actions">
+              <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+              {edit.id && <button type="button" className="ghost danger" disabled={busy} onClick={() => setSure(edit)}>Delete</button>}
+            </div>
+          </form>
+        </Dialog>
+      )}
+      {sure && (
+        <Dialog title="Delete this help article?" onClose={() => setSure(null)}>
+          <p className="muted">“{sure.title}” goes for good. The help bot stops offering it.</p>
+          <div className="bk-actions">
+            <button className="primary ad-bad" disabled={busy} onClick={() => go('art.delete', { id: sure.id }, 'Article deleted.')}>Delete</button>
+            <button className="ghost" onClick={() => setSure(null)}>Keep it</button>
+          </div>
+        </Dialog>
+      )}
+    </div>
   );
 }

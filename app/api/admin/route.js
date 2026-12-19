@@ -6,12 +6,14 @@
 //   settings, settings.save { domain, approval }, admin.add { name, mobile }, admin.remove { id }
 //   sup.list { filter, before }, sup.get / sup.reply { body, note } / sup.assign { to } / sup.ticket / sup.solve { id },
 //   sup.online { online }, sup.settings, sup.settings.save: Support (help chat and tickets)
+//   art.list, art.save { id?, title, cat, body, keywords, status, sort }, art.delete { id }, art.misses.clear: help articles
 import { headers } from 'next/headers';
 import { sameOrigin, answer } from '../../../lib/api.js';
 import { UserError } from '../../../lib/util.js';
 import { adminCode, adminVerify, adminSignOut, listUnits, unitContacts, moveUnit, adminSettings, saveSettings, addAdmin, removeAdmin, modulesOf, allowModule } from '../../../lib/admin.js';
 import { adminDomains, domainsToConnect, adminRemoveDomain } from '../../../lib/domains.js';
 import { supportList, supportGet, supportReply, supportAssign, supportToTicket, supportSolve, supportOnline, supportAdmin, saveSupportSettings } from '../../../lib/support.js';
+import { articlesAdmin, saveArticle, deleteArticle, clearMisses } from '../../../lib/helparticles.js';
 import { onPlatform, currentAdmin, setAdminCookie, readAdminCookie, clearAdminCookie } from '../../../lib/adminVisit.js';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +40,10 @@ const SIGNED_IN = {
   'sup.online': supportOnline,
   'sup.settings': (a) => supportAdmin(a),
   'sup.settings.save': saveSupportSettings,
+  'art.list': articlesAdmin,
+  'art.save': saveArticle,
+  'art.delete': deleteArticle,
+  'art.misses.clear': clearMisses,
 };
 
 export async function POST(req) {
