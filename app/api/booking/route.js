@@ -11,6 +11,7 @@ import { bandPays, markPay, settlePay, setNoCharge, saveBandFees } from '../../.
 import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
 import { saveMessRates, guestBill, saveGuestBill, monthGuests } from '../../../lib/messbill.js';
 import { monthOfficers, generateOfficerBills, officerBill, saveOfficerBill, sendOfficerBills, myMessBills } from '../../../lib/messofficer.js';
+import { inviteList, inviteGet, saveInvite, cancelInvite, addInvitees, copyInvitees, removeInvitee, markSent, markReply } from '../../../lib/invites.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
 import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo, mark, bill, occupancy } from '../../../lib/booking.js';
 
@@ -65,6 +66,15 @@ const ACTIONS = {
   'mess.officer': officerBill,
   'mess.officer.save': saveOfficerBill,
   'mess.mine': myMessBills,
+  'inv.list': inviteList,
+  'inv.get': inviteGet,
+  'inv.save': saveInvite,
+  'inv.cancel': cancelInvite,
+  'inv.add': addInvitees,
+  'inv.copy': copyInvitees,
+  'inv.remove': removeInvitee,
+  'inv.sent': markSent,
+  'inv.mark': markReply,
 };
 
 // guest-room actions: refused while the Guest rooms module is off for the unit

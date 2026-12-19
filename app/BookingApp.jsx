@@ -3,6 +3,7 @@
 // In-page dialogs and toasts only: no alert(), confirm() or prompt().
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { call, Dialog } from './ui.jsx';
+import Invitations from './Invitations.jsx';
 import MessBills, { MessRates, GuestBillDialog, MyMessBills } from './MessBills.jsx';
 import './booking.css';
 
@@ -32,7 +33,7 @@ export default function BookingApp({ initial, unitName, user }) {
   const [tab, setTab] = useState(() => {
     const mm = initial.modules;
     if (initial.can.rooms) return initial.can.mess ? 'today' : 'cal';
-    return initial.can.bands ? 'bands' : initial.can.bills ? 'bills' : initial.can.settings ? 'settings' : initial.can.myBills ? 'mybills' : 'none';
+    return initial.can.bands ? 'bands' : initial.can.bills ? 'bills' : initial.can.settings ? 'settings' : initial.can.myBills ? 'mybills' : initial.can.invites ? 'invites' : 'none';
   });
   const [toast, setToast] = useState(null);
   const [open, setOpen] = useState(null); // a booking shown in the dialog
@@ -54,6 +55,7 @@ export default function BookingApp({ initial, unitName, user }) {
     roomsOn && d.can.book && ['book', 'Book a room'],
     roomsOn && d.can.approve && ['approve', `Approvals${d.pending.length ? ` · ${d.pending.length}` : ''}`],
     roomsOn && ['mine', 'My bookings'],
+    d.can.invites && ['invites', 'Invitations'],
     d.can.bills && ['bills', 'Mess bills'],
     d.can.myBills && ['mybills', 'My mess bills'],
     !m.rooms.allowed && !staff && ['x-rooms', 'Guest rooms', true],
@@ -85,6 +87,7 @@ export default function BookingApp({ initial, unitName, user }) {
         {tab === 'people' && <People say={say} reload={reload} />}
         {tab === 'rooms' && <Rooms d={d} say={say} reload={reload} />}
         {tab === 'bands' && <Bands d={d} say={say} />}
+        {tab === 'invites' && <Invitations say={say} />}
         {tab === 'bills' && <MessBills d={d} unitName={unitName} say={say} />}
         {tab === 'mybills' && <MyMessBills say={say} />}
         {tab === 'settings' && <UnitSettings d={d} say={say} reload={reload} />}
