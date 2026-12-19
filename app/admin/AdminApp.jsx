@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import '../booking.css';
 import './admin.css';
+import Support from './Support.jsx';
 
 async function call(action, data = {}) {
   const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...data }) });
@@ -36,13 +37,14 @@ function Dialog({ title, children, onClose }) {
   );
 }
 
-export default function AdminApp({ me, initialUnits, initialSettings, domain }) {
+export default function AdminApp({ me, initialUnits, initialSettings, domain, supportCounts }) {
   const [tab, setTab] = useState('units');
   const [toast, setToast] = useState(null);
   const say = useCallback((t, bad = false) => setToast({ t, bad, at: Date.now() }), []);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4200); return () => clearTimeout(id); }, [toast]);
   const [units, setUnits] = useState(initialUnits);
   const [settings, setSettings] = useState(initialSettings);
+  const [sup, setSup] = useState(supportCounts || { needs: 0 });
 
   const out = async () => { await call('logout'); window.location.replace('/admin'); };
   return (
@@ -52,11 +54,13 @@ export default function AdminApp({ me, initialUnits, initialSettings, domain }) 
           <button className="link bk-out" onClick={out}>Sign out</button></div>
         <nav className="bk-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'units'} className={tab === 'units' ? 'on' : ''} onClick={() => setTab('units')}>Units{units.counts.pending ? ` · ${units.counts.pending} waiting` : ''}</button>
+          <button role="tab" aria-selected={tab === 'support'} className={tab === 'support' ? 'on' : ''} onClick={() => setTab('support')}>Support{sup.needs ? ` · ${sup.needs}` : ''}</button>
           <button role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>Settings</button>
         </nav>
       </header>
       <main className="bk-main">
         {tab === 'units' && <Units units={units} setUnits={setUnits} domain={settings.domain || domain} say={say} />}
+        {tab === 'support' && <Support me={me} say={say} onCounts={setSup} />}
         {tab === 'settings' && <Settings s={settings} setS={setSettings} me={me} say={say} />}
       </main>
       {toast && <div key={toast.at} className={`bk-toast${toast.bad ? ' bad' : ''}`} role="status">{toast.t}</div>}

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { call, Dialog, GoogleMark } from './ui.jsx';
 import Invitations from './Invitations.jsx';
+import Help from './Help.jsx';
 import MessBills, { MessRates, GuestBillDialog, MyMessBills } from './MessBills.jsx';
 import './booking.css';
 
@@ -101,6 +102,7 @@ export default function BookingApp({ initial, unitName, user, account }) {
         {tab === 'log' && <History say={say} reload={reload} />}
       </main>
       {open && <BookingDialog b={open} d={d} say={say} close={() => setOpen(null)} reload={reload} />}
+      <Help page={String((tabs.find((x) => x[0] === tab) || [])[1] || '').split(' · ')[0]} say={say} />
       {toast && <div key={toast.at} className={`bk-toast${toast.bad ? ' bad' : ''}`} role="status">{toast.t}</div>}
     </div>
   );

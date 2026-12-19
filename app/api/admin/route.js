@@ -4,11 +4,14 @@
 //   modules { id }, module.allow { id, key, allowed }: what each unit may use
 //   domains { id }, domains.waiting, domain.remove { unitId, id }: units' own addresses
 //   settings, settings.save { domain, approval }, admin.add { name, mobile }, admin.remove { id }
+//   sup.list { filter, before }, sup.get / sup.reply { body, note } / sup.assign { to } / sup.ticket / sup.solve { id },
+//   sup.online { online }, sup.settings, sup.settings.save: Support (help chat and tickets)
 import { headers } from 'next/headers';
 import { sameOrigin, answer } from '../../../lib/api.js';
 import { UserError } from '../../../lib/util.js';
 import { adminCode, adminVerify, adminSignOut, listUnits, unitContacts, moveUnit, adminSettings, saveSettings, addAdmin, removeAdmin, modulesOf, allowModule } from '../../../lib/admin.js';
 import { adminDomains, domainsToConnect, adminRemoveDomain } from '../../../lib/domains.js';
+import { supportList, supportGet, supportReply, supportAssign, supportToTicket, supportSolve, supportOnline, supportAdmin, saveSupportSettings } from '../../../lib/support.js';
 import { onPlatform, currentAdmin, setAdminCookie, readAdminCookie, clearAdminCookie } from '../../../lib/adminVisit.js';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +29,15 @@ const SIGNED_IN = {
   'settings.save': (a, b) => saveSettings(a, b),
   'admin.add': (a, b) => addAdmin(b),
   'admin.remove': (a, b) => removeAdmin(a, b.id),
+  'sup.list': supportList,
+  'sup.get': supportGet,
+  'sup.reply': supportReply,
+  'sup.assign': supportAssign,
+  'sup.ticket': supportToTicket,
+  'sup.solve': supportSolve,
+  'sup.online': supportOnline,
+  'sup.settings': (a) => supportAdmin(a),
+  'sup.settings.save': saveSupportSettings,
 };
 
 export async function POST(req) {
