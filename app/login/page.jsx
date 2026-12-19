@@ -1,6 +1,7 @@
 import { redirect, notFound } from 'next/navigation';
 import { currentVisit } from '../../lib/session.js';
 import LoginForm from './LoginForm.jsx';
+import { googleOn } from '../../lib/google.js';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sign in · Regidesk' };
@@ -21,7 +22,7 @@ export default async function Login() {
         <p className="lede">Guest rooms and bands, booked from your phone and approved by the CO.</p>
       </section>
       <section className="signin-main">
-        <LoginForm unitName={unit.name} paused={unit.status === 'suspended'} />
+        <LoginForm unitName={unit.name} paused={unit.status === 'suspended'} google={await googleOn()} />
       </section>
     </main>
   );
