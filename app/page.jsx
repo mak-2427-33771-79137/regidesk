@@ -5,6 +5,8 @@ import { currentVisit } from '../lib/session.js';
 import { fullName } from '../lib/util.js';
 import { platformDomain } from '../lib/platform.js';
 import { bookingData } from '../lib/booking.js';
+import { userOut } from '../lib/signin.js';
+import { googleOn } from '../lib/google.js';
 import BookingApp from './BookingApp.jsx';
 import Landing from './Landing.jsx';
 import GoLive from './GoLive.jsx';
@@ -22,7 +24,7 @@ export default async function Home() {
     const u = place.unit;
     const paused = u.status === 'suspended';
     if (user && !paused) {
-      const app = <BookingApp initial={await bookingData(u, user)} unitName={u.name} user={fullName(user)} />;
+      const app = <BookingApp initial={await bookingData(u, user)} unitName={u.name} user={fullName(user)} account={{ ...userOut(user), googleOn: await googleOn() }} />;
       // not live yet: only Super Admins get this far (lib/signin.js), and they see how to go live
       return u.status === 'live' ? app : <><GoLive status={u.status} note={u.suspended_reason} />{app}</>;
     }

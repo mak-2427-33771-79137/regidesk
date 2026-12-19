@@ -2,7 +2,7 @@
 // The signed-in booking screen: calendar, book a room, approvals, my bookings and (CO, 2IC, Super Admin) rooms.
 // In-page dialogs and toasts only: no alert(), confirm() or prompt().
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { call, Dialog } from './ui.jsx';
+import { call, Dialog, GoogleMark } from './ui.jsx';
 import MessBills, { MessRates, GuestBillDialog, MyMessBills } from './MessBills.jsx';
 import './booking.css';
 
@@ -27,7 +27,7 @@ const waSay = (base, wa) => [base, WA_SAY[wa]].filter(Boolean).join(' ');
 const STATUS = { confirmed: 'Confirmed', requested: 'Waiting', rejected: 'Not approved', cancelled: 'Cancelled' };
 const Chip = ({ s }) => <span className={`bk-chip ${s}`}>{STATUS[s] || s}</span>;
 
-export default function BookingApp({ initial, unitName, user }) {
+export default function BookingApp({ initial, unitName, user, account }) {
   const [d, setD] = useState(initial);
   const [tab, setTab] = useState(() => {
     const mm = initial.modules;
@@ -37,6 +37,10 @@ export default function BookingApp({ initial, unitName, user }) {
   const [toast, setToast] = useState(null);
   const [open, setOpen] = useState(null); // a booking shown in the dialog
   const say = useCallback((t, bad = false) => { setToast({ t, bad, at: Date.now() }); }, []);
+  const [me, setMe] = useState(false); // My account dialog
+  useEffect(() => { // back from linking Google
+    if (window.location.hash === '#google-linked') { history.replaceState(null, '', '/'); say('Google is linked. Next time, tap Continue with Google.'); setMe(true); }
+  }, [say]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4200); return () => clearTimeout(id); }, [toast]);
 
   const reload = useCallback(async (from = d.from) => {
@@ -69,6 +73,7 @@ export default function BookingApp({ initial, unitName, user }) {
     <div className="bk">
       <header className="bk-top">
         <div className="bk-id"><span className="bk-unit">{unitName}</span><span className="bk-who">{user}</span>
+          <button className="link bk-out" onClick={() => setMe(true)}>My account</button>
           <button className="link bk-out" onClick={signOut}>Sign out</button></div>
         <nav className="bk-tabs" role="tablist">
           {tabs.map(([k, label, off]) => (off
@@ -76,6 +81,7 @@ export default function BookingApp({ initial, unitName, user }) {
             : <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>))}
         </nav>
       </header>
+      {me && account && <MyAccount account={account} onClose={() => setMe(false)} say={say} />}
       <main className="bk-main">
         {tab === 'today' && <Today d={d} unitName={unitName} say={say} reload={reload} onOpen={setOpen} />}
         {tab === 'cal' && <Calendar d={d} reload={reload} onOpen={setOpen} goBook={() => setTab('book')} />}
@@ -1164,3 +1170,47 @@ function OwnAddress({ say }) {
     </div>
   );
 }
+
+// ---------------------------------------------------------------- my account (Google sign-in)
+const ROLE = { officer: 'Officer', approver: 'Approver', mess: 'Mess staff' };
+function MyAccount({ account, onClose, say }) {
+  const [google, setGoogle] = useState(account.googleEmail);
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const unlink = async () => {
+    setBusy(true);
+    try { await call('google.unlink', {}, '/api/auth'); setGoogle(''); setSure(false); say('Google is unlinked. Sign in with the WhatsApp code.'); } catch (e) { say(e.message, true); }
+    setBusy(false);
+  };
+  return (
+    <Dialog title="My account" onClose={onClose}>
+      <dl className="bk-acct">
+        <div><dt>Mobile (WhatsApp)</dt><dd>{account.mobile}</dd></div>
+        <div><dt>Role</dt><dd>{account.approverKind === 'super' ? 'Super Admin' : ROLE[account.role] || account.role}</dd></div>
+      </dl>
+      {(account.googleOn || google) && (
+        <div className="bk-google">
+          <div className="bk-google-head"><GoogleMark /><b>Google sign-in</b>{google && <span className="bk-chip confirmed">Linked</span>}</div>
+          {google ? (
+            <>
+              <p>{google}</p>
+              {sure ? (
+                <div className="bk-actions">
+                  <button className="primary danger" disabled={busy} onClick={unlink}>{busy ? 'Please wait…' : 'Unlink Google'}</button>
+                  <button className="ghost" onClick={() => setSure(false)}>Keep it</button>
+                </div>
+              ) : <button className="ghost danger" onClick={() => setSure(true)}>Unlink</button>}
+              {sure && <p className="muted">You can still sign in with the WhatsApp code, and link Google again later.</p>}
+            </>
+          ) : (
+            <>
+              <p className="muted">Link your Google account to sign in with one tap, without waiting for a WhatsApp code.</p>
+              {account.googleOn && <a className="primary bk-google-link" href="/api/auth/google?mode=link">Link Google account</a>}
+            </>
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+

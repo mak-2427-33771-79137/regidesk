@@ -87,3 +87,14 @@ button:disabled { opacity: .55; cursor: default; }
 .pay-file { position: relative; display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 12px; border: 2px dashed #9FB8A8; border-radius: 16px; background: #F4F8F5; font-weight: 600; color: #0F6B47; text-align: center; cursor: pointer; }
 .pay-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .pay-err { color: #8A1C12 !important; font-weight: 600; }
+
+/* Google sign-in */
+.gbtn-link { height: 54px; border-radius: 999px; border: 1px solid #C9CCC2; background: #fff; color: var(--ink); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; transition: box-shadow .2s; }
+.gbtn-link:hover { box-shadow: 0 8px 20px rgba(19,32,26,.12); }
+.muted.small { font-size: 13px; margin-top: -8px; }
+.center { text-align: center; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.or span { flex: 1; height: 1px; background: #E1E2DA; }
+.gstep { display: flex; flex-direction: column; gap: 14px; }
+.gstep .tag { align-self: flex-start; margin: 0; }
+.gbtn { min-height: 44px; display: flex; justify-content: center; }

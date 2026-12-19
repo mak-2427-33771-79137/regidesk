@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
+import { GoogleMark } from '../ui.jsx';
 
 async function call(body) {
   const r = await fetch('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -14,7 +15,7 @@ const STATE_TEXT = {
   not_open: 'This unit is still being set up. Only its Super Admins can sign in for now.',
 };
 
-export default function LoginForm({ unitName, paused }) {
+export default function LoginForm({ unitName, paused, google }) {
   const [step, setStep] = useState('mobile');
   const [mobile, setMobile] = useState('');
   const [code, setCode] = useState('');
@@ -28,6 +29,9 @@ export default function LoginForm({ unitName, paused }) {
   const codeRef = useRef(null);
 
   useEffect(() => { if (step === 'code') codeRef.current?.focus(); }, [step]);
+  useEffect(() => { // back from Google with a reason (e.g. not linked yet)
+    try { const m = sessionStorage.getItem('rd_gerr'); if (m) { sessionStorage.removeItem('rd_gerr'); setError(m); } } catch { /* private mode */ }
+  }, []);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
 
   const digits = mobile.replace(/\D/g, '').slice(-10);
@@ -69,7 +73,13 @@ export default function LoginForm({ unitName, paused }) {
       {step === 'mobile' ? (
         <>
           <h2>Sign in</h2>
-          <p className="muted">We send a code to your WhatsApp. No password needed.</p>
+          {google ? (
+            <>
+              <a className="gbtn-link" href="/api/auth/google?mode=login"><GoogleMark />Continue with Google</a>
+              <p className="muted small center">Works after you link Google in My account.</p>
+              <div className="or"><span />or use WhatsApp<span /></div>
+            </>
+          ) : <p className="muted">We send a code to your WhatsApp. No password needed.</p>}
           <label className="field">
             <span>Mobile number</span>
             <div className="phone">
