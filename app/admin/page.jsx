@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { onPlatform, currentAdmin } from '../../lib/adminVisit.js';
 import { listUnits, adminSettings } from '../../lib/admin.js';
 import { platformDomain } from '../../lib/platform.js';
+import { supportCounts } from '../../lib/support.js';
 import AdminLogin from './AdminLogin.jsx';
 import AdminApp from './AdminApp.jsx';
 import { LogoMark } from '../Logo.jsx';
@@ -27,6 +28,6 @@ export default async function Admin() {
       </main>
     );
   }
-  const [units, settings] = await Promise.all([listUnits({ status: 'pending' }), adminSettings()]);
-  return <AdminApp me={{ id: admin.id, name: admin.name }} initialUnits={units} initialSettings={settings} domain={await platformDomain()} />;
+  const [units, settings, sup] = await Promise.all([listUnits({ status: 'pending' }), adminSettings(), supportCounts()]);
+  return <AdminApp me={{ id: admin.id, name: admin.name }} initialUnits={units} initialSettings={settings} domain={await platformDomain()} supportCounts={sup} />;
 }
