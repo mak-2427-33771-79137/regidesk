@@ -228,9 +228,10 @@ function Settings({ s, setS, me, say }) {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [add, setAdd] = useState({ name: '', mobile: '' });
+  const [gid, setGid] = useState(s.googleClientId || '');
   const save = async (data, ok) => {
     setBusy(true);
-    try { const r = await call('settings.save', data); setS(r); setDomain(r.domain || ''); say(ok); setSure(false); } catch (e) { say(e.message, true); }
+    try { const r = await call('settings.save', data); setS(r); setDomain(r.domain || ''); setGid(r.googleClientId || ''); say(ok); setSure(false); } catch (e) { say(e.message, true); }
     setBusy(false);
   };
   const admins = async (action, data, ok) => {
@@ -257,6 +258,22 @@ function Settings({ s, setS, me, say }) {
           <input type="checkbox" checked={s.approval} disabled={busy} onChange={(e) => save({ approval: e.target.checked }, e.target.checked ? 'New units now wait for approval.' : 'New units now go live without approval.')} />
           <span className="ad-knob" aria-hidden="true" />
           <span><b>Approve each unit before it goes live</b><small>{s.approval ? 'When a Super Admin asks to go live, the unit waits here for you.' : 'A unit goes live as soon as its Super Admin asks.'}</small></span>
+        </label>
+      </div>
+
+      <div className="ad-card">
+        <h3>Google sign-in</h3>
+        <p className="muted">People link Google in My account after one WhatsApp sign-in; Google never adds anyone. In Google Cloud, create an OAuth client ID of type <b>Web application</b> and add <b>https://{s.domain || 'your-domain'}</b> under Authorized JavaScript origins. That one address covers every unit, own domains too. No client secret is needed.</p>
+        {s.googleEnv ? <p className="banner">The Client ID comes from GOOGLE_CLIENT_ID on the host, which wins over this box.</p> : (
+          <form className="ad-line" onSubmit={(e) => { e.preventDefault(); save({ googleClientId: gid.trim() }, gid.trim() ? 'Google Client ID saved.' : 'Google Client ID removed.'); }}>
+            <label className="field"><span>OAuth Client ID</span><input value={gid} onChange={(e) => setGid(e.target.value)} placeholder="1234567890-abc.apps.googleusercontent.com" autoCapitalize="none" spellCheck={false} /></label>
+            <button className="primary sm" disabled={busy || gid.trim() === (s.googleClientId || '')}>Save</button>
+          </form>
+        )}
+        <label className="ad-switch">
+          <input type="checkbox" checked={s.googleOn} disabled={busy} onChange={(e) => save({ googleOn: e.target.checked }, e.target.checked ? 'Continue with Google is back on unit sign-in pages.' : 'Continue with Google is hidden everywhere.')} />
+          <span className="ad-knob" aria-hidden="true" />
+          <span><b>Show Continue with Google on unit sign-in pages</b><small>{s.googleClientId || s.googleEnv ? 'Turn off to stop Google sign-in for every unit at once.' : 'It shows once a Client ID is set.'}</small></span>
         </label>
       </div>
 

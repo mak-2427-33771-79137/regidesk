@@ -272,4 +272,16 @@
 .mb-pay > .primary, .mb-pay > .ghost { height: 52px; border-radius: 999px; }
 .mb-cards-on { display: block; }
 .mb-cards a { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; color: var(--ink); }
+
+/* my account */
+.bk-acct { margin: 0 0 16px; display: grid; gap: 10px; }
+.bk-acct div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.bk-acct dt { color: var(--muted); }
+.bk-acct dd { margin: 0; font-weight: 600; }
+.bk-google { border: 1px solid #E1E2DA; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.bk-google p { margin: 0; font-size: 14px; }
+.bk-google-head { display: flex; align-items: center; gap: 10px; }
+.bk-google-head .bk-chip { margin-left: auto; }
+.bk-google-link { display: inline-flex; align-items: center; justify-content: center; height: 50px; text-decoration: none; }
+.primary.danger { background: #A3241A; }
 .mb-xl { display: inline-flex; align-items: center; height: 46px; padding: 0 18px; border-radius: 999px; font-weight: 700; color: var(--ink); margin-left: auto; }
