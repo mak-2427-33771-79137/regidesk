@@ -12,6 +12,7 @@ import { sendNow, saveGuestWa } from '../../../lib/guestwa.js';
 import { saveMessRates, guestBill, saveGuestBill, monthGuests } from '../../../lib/messbill.js';
 import { monthOfficers, generateOfficerBills, officerBill, saveOfficerBill, sendOfficerBills, myMessBills } from '../../../lib/messofficer.js';
 import { inviteList, inviteGet, saveInvite, cancelInvite, addInvitees, copyInvitees, removeInvitee, markSent, markReply } from '../../../lib/invites.js';
+import { inviteToStay, myStayInvites } from '../../../lib/stayinvite.js';
 import { people, savePerson, removePerson, approvePerson } from '../../../lib/people.js';
 import { bookingData, whereCanStay, stay, requestRoom, decide, cancel, saveRoom, move, update, history, undo, mark, bill, occupancy } from '../../../lib/booking.js';
 
@@ -75,10 +76,12 @@ const ACTIONS = {
   'inv.remove': removeInvitee,
   'inv.sent': markSent,
   'inv.mark': markReply,
+  'stay.invite': inviteToStay,
+  'stay.mine': myStayInvites,
 };
 
 // guest-room actions: refused while the Guest rooms module is off for the unit
-const ROOM_ACTIONS = new Set(['fit', 'request', 'decide', 'cancel', 'room.save', 'move', 'update', 'undo', 'mark', 'bill', 'occupancy', 'wa.send', 'wa.settings', 'mess.guests', 'mess.guest', 'mess.guest.save']);
+const ROOM_ACTIONS = new Set(['fit', 'request', 'decide', 'cancel', 'room.save', 'move', 'update', 'undo', 'mark', 'bill', 'occupancy', 'wa.send', 'wa.settings', 'mess.guests', 'mess.guest', 'mess.guest.save', 'stay.invite', 'stay.mine']);
 
 export async function POST(req) {
   return answer('booking', async () => {

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { call, Dialog, GoogleMark } from './ui.jsx';
 import Invitations from './Invitations.jsx';
+import { BookSwitch } from './StayInvite.jsx';
 import MessBills, { MessRates, GuestBillDialog, MyMessBills } from './MessBills.jsx';
 import './booking.css';
 
@@ -87,7 +88,7 @@ export default function BookingApp({ initial, unitName, user, account }) {
       <main className="bk-main">
         {tab === 'today' && <Today d={d} unitName={unitName} say={say} reload={reload} onOpen={setOpen} />}
         {tab === 'cal' && <Calendar d={d} reload={reload} onOpen={setOpen} goBook={() => setTab('book')} />}
-        {tab === 'book' && <Book d={d} say={say} done={async () => { await reload(); setTab(d.can.command ? 'cal' : 'mine'); }} />}
+        {tab === 'book' && <BookSwitch say={say}><Book d={d} say={say} done={async () => { await reload(); setTab(d.can.command ? 'cal' : 'mine'); }} /></BookSwitch>}
         {tab === 'approve' && <Approvals d={d} say={say} reload={reload} />}
         {tab === 'mine' && <List items={d.mine} empty="You have not asked for a room in the last month." onOpen={setOpen} />}
         {tab === 'people' && <People say={say} reload={reload} />}
