@@ -60,3 +60,12 @@
 .inv-bar span { display: block; height: 100%; background: var(--green); }
 .bk-dialog textarea { border: 1px solid #D6D9CF; border-radius: 14px; font: inherit; font-size: 15px; padding: 12px 14px; min-height: 110px; resize: vertical; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* the guest's own room request (/s/<token>) and "Guest fills it in" on Book a room */
+.stay-h1 { margin: 4px 0 4px; font-size: 26px; letter-spacing: -.5px; }
+.tag.off { background: #F0F0EC; color: #5F6B64; }
+.inv-form .inv-two .field input[type="time"] { height: 52px; }
+.bk-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #EEF0EA; margin-bottom: 12px; }
+.bk-seg button { border: 0; background: none; font: inherit; font-weight: 600; font-size: 14px; color: var(--muted); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.bk-seg button.on { background: var(--ink); color: #fff; }
+.stay-mine { margin-top: 22px; }
