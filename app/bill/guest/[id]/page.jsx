@@ -5,6 +5,7 @@ import { guestBill, messRates } from '../../../../lib/messbill.js';
 import { UserError } from '../../../../lib/util.js';
 import { needModule } from '../../../../lib/modules.js';
 import PrintButton from '../../PrintButton.jsx';
+import { LogoMark } from '../../../Logo.jsx';
 import '../../bill.css';
 
 export const dynamic = 'force-dynamic';
@@ -55,7 +56,7 @@ export default async function GuestBillPage({ params }) {
         {b.status === 'paid'
           ? <p className="pb-paid">Paid by {MODE[b.mode] || b.mode}{b.paidAt ? ` on ${when(b.paidAt)}` : ''}. Thank you.</p>
           : rates.upi && <p className="pb-note"><b>Pay by UPI</b> to {rates.upi}. Put the bill number in the note.</p>}
-        <footer className="pb-foot"><span>Made in Regidesk. Times in IST.</span>{rates.pmc && <span>PMC: {rates.pmc}</span>}</footer>
+        <footer className="pb-foot"><span className="pb-made"><LogoMark size={16} tone="mono" />Made in Regidesk. Times in IST.</span>{rates.pmc && <span>PMC: {rates.pmc}</span>}</footer>
       </article>
     </main>
   );

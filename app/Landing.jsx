@@ -1,5 +1,6 @@
 // The platform's front page (regidesk.in): what Regidesk does and how a unit joins.
 import './landing.css';
+import { Logo, LogoMark } from './Logo.jsx';
 
 const ROWS = [
   ['Room 1', [[8, 30, 'Lt Col Naresh', 'c'], [44, 26, 'Maj Bajwa', 'c']]],
@@ -18,7 +19,7 @@ export default function Landing() {
   return (
     <main className="ld">
       <header className="ld-top">
-        <span className="ld-brand"><i aria-hidden="true" />Regidesk</span>
+        <span className="ld-brand"><LogoMark size={28} tone="reverse" />Regidesk</span>
         <a className="ld-top-cta" href="/signup">Register your unit</a>
       </header>
       <section className="ld-hero">
@@ -57,7 +58,7 @@ export default function Landing() {
         </ol>
         <a className="primary btn-link ld-btn" href="/signup">Register your unit</a>
       </section>
-      <footer className="ld-foot">Regidesk</footer>
+      <footer className="ld-foot"><Logo height={24} /></footer>
     </main>
   );
 }
